@@ -11,6 +11,7 @@ interface ConfirmActionModalProps {
   destDir?: string;
   hasExternalPaths: boolean;
   blockedPaths: { path: string; reason: string }[];
+  fullWipeoutGroupCount?: number;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -23,14 +24,17 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   destDir,
   hasExternalPaths,
   blockedPaths,
+  fullWipeoutGroupCount = 0,
   onConfirm,
   onClose
 }) => {
   const [ackPermanent, setAckPermanent] = useState(false);
+  const [ackWipeout, setAckWipeout] = useState(false);
 
   const isPermanent = actionType === 'delete' && deleteMode === 'permanent';
   const hasBlocked = blockedPaths.length > 0;
-  const canConfirm = !hasBlocked && (!isPermanent || ackPermanent);
+  const hasWipeoutRisk = actionType === 'delete' && fullWipeoutGroupCount > 0;
+  const canConfirm = !hasBlocked && (!isPermanent || ackPermanent) && (!hasWipeoutRisk || ackWipeout);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -113,6 +117,21 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
               )}
             </ul>
           </div>
+
+          {hasWipeoutRisk && !hasBlocked && (
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-rose-800/70 bg-rose-950/30 p-3 text-rose-200">
+              <input
+                type="checkbox"
+                checked={ackWipeout}
+                onChange={(e) => setAckWipeout(e.target.checked)}
+                className="mt-0.5 accent-rose-500"
+              />
+              <span>
+                <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-rose-400" />
+                <strong>至少保留一份防呆提醒：</strong>有 {fullWipeoutGroupCount} 個重複群組已勾選「全部項目」，我確認要刪除該群組的所有複本。
+              </span>
+            </label>
+          )}
 
           {isPermanent && !hasBlocked && (
             <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-rose-800/70 bg-rose-950/30 p-3 text-rose-200">

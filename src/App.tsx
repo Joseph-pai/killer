@@ -13,13 +13,21 @@ import type {
   AuditEntry,
   BatchOpProgress,
   BatchOpResult,
+  DedupGroup,
+  DedupProgress,
   DeleteMode,
   DriveInfo,
   FileNode,
+  SmartKeepStrategy,
   SortField,
   SortOrder,
   ThumbnailSize
 } from './types/ipc';
+import {
+  applySmartKeepStrategy,
+  calculateCheckedBytes,
+  findFullyCheckedGroups
+} from './utils/dedupHelpers';
 import { validateOperationTargets } from './utils/pathGuard';
 import { sortFileNodes } from './utils/sortAndFormat';
 
@@ -50,6 +58,7 @@ export function App() {
   const [scanLabel, setScanLabel] = useState<string>('待命中');
   const activeTaskIdRef = useRef<string | null>(null);
 
+  // Task 3: Audit & Modals
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [showNewFolderModal, setShowNewFolderModal] = useState(false);
   const [pendingAction, setPendingAction] = useState<{
@@ -58,12 +67,24 @@ export function App() {
     targetPaths: string[];
     totalBytes: number;
     destDir?: string;
+    fullWipeoutGroupCount?: number;
   } | null>(null);
   const [batchModal, setBatchModal] = useState<{
     running: boolean;
     progress: BatchOpProgress | null;
     result: BatchOpResult | null;
   } | null>(null);
+
+  // Task 4: Dedup State
+  const [dedupSources, setDedupSources] = useState<string[]>([]);
+  const [dedupIncludeFiles, setDedupIncludeFiles] = useState(true);
+  const [dedupIncludeFolders, setDedupIncludeFolders] = useState(true);
+  const [dedupScanning, setDedupScanning] = useState(false);
+  const [dedupProgress, setDedupProgress] = useState<DedupProgress | null>(null);
+  const [dedupGroups, setDedupGroups] = useState<DedupGroup[]>([]);
+  const [dedupTotalReclaimBytes, setDedupTotalReclaimBytes] = useState(0);
+  const [dedupCheckedPaths, setDedupCheckedPaths] = useState<Set<string>>(new Set());
+  const activeDedupTaskRef = useRef<string | null>(null);
 
   const sortedEntries = useMemo(() => {
     return sortFileNodes(rawEntries, sortField, sortOrder, true);
@@ -159,6 +180,18 @@ export function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!window.electronAPI?.onDedupProgress) return;
+    return window.electronAPI.onDedupProgress((progress) => {
+      if (activeDedupTaskRef.current === progress.taskId) {
+        setDedupProgress(progress);
+        if (!progress.done) {
+          setScanLabel(`比對中 (${progress.scannedFiles} 檔 / ${progress.scannedFolders} 夾)...`);
+        }
+      }
+    });
+  }, []);
+
   const handleSelectDrive = (driveId: string) => {
     setSelectedDriveId(driveId);
     const drive = drives.find((d) => d.id === driveId);
@@ -168,6 +201,10 @@ export function App() {
   };
 
   const handleCancelScan = () => {
+    if (dedupScanning && activeDedupTaskRef.current && window.electronAPI?.cancelDedupScan) {
+      void window.electronAPI.cancelDedupScan(activeDedupTaskRef.current);
+      return;
+    }
     if (activeTaskIdRef.current && window.electronAPI?.cancelScan) {
       void window.electronAPI.cancelScan(activeTaskIdRef.current);
     }
@@ -189,25 +226,101 @@ export function App() {
     });
   };
 
-  const handleRequestMove = async () => {
-    if (selectedEntries.length === 0 || !window.electronAPI?.selectDestinationDir) return;
+  // Dedup handlers
+  const handlePickDedupFolder = async () => {
+    if (!window.electronAPI?.selectDestinationDir) return;
+    const picked = await window.electronAPI.selectDestinationDir();
+    if (picked) {
+      setDedupSources((prev) => (prev.includes(picked) ? prev : [...prev, picked]));
+    }
+  };
+
+  const handleStartDedupScan = useCallback(async () => {
+    if (dedupSources.length === 0 || !window.electronAPI?.scanDuplicates) return;
+    const taskId = `dedup-${Date.now()}`;
+    activeDedupTaskRef.current = taskId;
+    setDedupScanning(true);
+    setDedupProgress(null);
+    setDedupGroups([]);
+    setDedupCheckedPaths(new Set());
+    setDedupTotalReclaimBytes(0);
+    setScanLabel('比對掃描中...');
+
+    try {
+      const res = await window.electronAPI.scanDuplicates(
+        {
+          sourcePaths: dedupSources,
+          includeFiles: dedupIncludeFiles,
+          includeFolders: dedupIncludeFolders,
+          mtimeToleranceMs: 2000
+        },
+        taskId
+      );
+      if (activeDedupTaskRef.current !== taskId) return;
+      setDedupGroups(res.groups);
+      setDedupTotalReclaimBytes(res.totalReclaimableBytes);
+      setScanLabel(
+        res.cancelled
+          ? '比對已取消'
+          : `比對完成（發現 ${res.groups.length} 組重複）`
+      );
+    } finally {
+      if (activeDedupTaskRef.current === taskId) {
+        setDedupScanning(false);
+        activeDedupTaskRef.current = null;
+      }
+    }
+  }, [dedupSources, dedupIncludeFiles, dedupIncludeFolders]);
+
+  const dedupCheckedBytes = useMemo(
+    () => calculateCheckedBytes(dedupGroups, dedupCheckedPaths),
+    [dedupGroups, dedupCheckedPaths]
+  );
+
+  const fullyCheckedGroupIds = useMemo(() => {
+    const list = findFullyCheckedGroups(dedupGroups, dedupCheckedPaths);
+    return new Set(list.map((g) => g.id));
+  }, [dedupGroups, dedupCheckedPaths]);
+
+  const handleToggleDedupItem = (itemPath: string) => {
+    setDedupCheckedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemPath)) next.delete(itemPath);
+      else next.add(itemPath);
+      return next;
+    });
+  };
+
+  const handleApplySmartKeep = (strategy: SmartKeepStrategy) => {
+    setDedupCheckedPaths(applySmartKeepStrategy(dedupGroups, strategy));
+  };
+
+  const handleRequestMove = async (overridePaths?: string[], overrideBytes?: number) => {
+    const paths = overridePaths ?? selectedEntries.map((e) => e.path);
+    if (paths.length === 0 || !window.electronAPI?.selectDestinationDir) return;
     const destDir = await window.electronAPI.selectDestinationDir();
     if (!destDir) return;
     setPendingAction({
       actionType: 'move',
-      targetPaths: selectedEntries.map((e) => e.path),
-      totalBytes: selectedBytes,
+      targetPaths: paths,
+      totalBytes: overrideBytes ?? selectedBytes,
       destDir
     });
   };
 
-  const handleRequestDelete = () => {
-    if (selectedEntries.length === 0) return;
+  const handleRequestDelete = (
+    overridePaths?: string[],
+    overrideBytes?: number,
+    fullWipeoutGroupCount = 0
+  ) => {
+    const paths = overridePaths ?? selectedEntries.map((e) => e.path);
+    if (paths.length === 0) return;
     setPendingAction({
       actionType: 'delete',
       deleteMode: 'trash',
-      targetPaths: selectedEntries.map((e) => e.path),
-      totalBytes: selectedBytes
+      targetPaths: paths,
+      totalBytes: overrideBytes ?? selectedBytes,
+      fullWipeoutGroupCount
     });
   };
 
@@ -218,7 +331,12 @@ export function App() {
     setBatchModal({
       running: true,
       progress: {
-        action: actionSnapshot.actionType === 'move' ? 'move' : actionSnapshot.deleteMode === 'permanent' ? 'permanent_delete' : 'trash',
+        action:
+          actionSnapshot.actionType === 'move'
+            ? 'move'
+            : actionSnapshot.deleteMode === 'permanent'
+              ? 'permanent_delete'
+              : 'trash',
         completed: 0,
         total: actionSnapshot.targetPaths.length,
         currentPath: actionSnapshot.targetPaths[0] ?? ''
@@ -237,8 +355,23 @@ export function App() {
 
       setBatchModal({ running: false, progress: null, result });
       await refreshAuditLogs();
-      if (currentPath) {
+      if (mode === 'browser' && currentPath) {
         await loadDirectory(currentPath);
+      } else if (mode === 'dedup' && result.succeeded > 0) {
+        const removedSet = new Set(result.results.filter((r) => r.success).map((r) => r.path));
+        setDedupGroups((prev) =>
+          prev
+            .map((g) => ({
+              ...g,
+              items: g.items.filter((it) => !removedSet.has(it.path))
+            }))
+            .filter((g) => g.items.length >= 2)
+        );
+        setDedupCheckedPaths((prev) => {
+          const next = new Set(prev);
+          for (const p of removedSet) next.delete(p);
+          return next;
+        });
       }
     } catch (err) {
       setBatchModal({
@@ -266,6 +399,8 @@ export function App() {
   }, [pendingAction, drives]);
 
   const parentPath = getParentPath(currentPath);
+  const bottomCount = mode === 'dedup' ? dedupCheckedPaths.size : selectedEntries.length;
+  const bottomBytes = mode === 'dedup' ? dedupCheckedBytes : selectedBytes;
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -295,6 +430,17 @@ export function App() {
           onSelectPath={(p) => void loadDirectory(p)}
           sortField={sortField}
           sortOrder={sortOrder}
+          dedupSources={dedupSources}
+          onAddDedupSource={(p) => setDedupSources((prev) => (prev.includes(p) ? prev : [...prev, p]))}
+          onRemoveDedupSource={(p) => setDedupSources((prev) => prev.filter((item) => item !== p))}
+          onPickDedupFolder={() => void handlePickDedupFolder()}
+          dedupIncludeFiles={dedupIncludeFiles}
+          dedupIncludeFolders={dedupIncludeFolders}
+          onToggleDedupIncludeFiles={() => setDedupIncludeFiles((v) => !v)}
+          onToggleDedupIncludeFolders={() => setDedupIncludeFolders((v) => !v)}
+          dedupScanning={dedupScanning}
+          onStartDedupScan={() => void handleStartDedupScan()}
+          onCancelDedupScan={handleCancelScan}
         />
         <MainWorkspace
           mode={mode}
@@ -310,7 +456,7 @@ export function App() {
           canNavigateUp={Boolean(parentPath)}
           onRequestNewFolder={() => setShowNewFolderModal(true)}
           onRequestMove={() => void handleRequestMove()}
-          onRequestDelete={handleRequestDelete}
+          onRequestDelete={() => handleRequestDelete()}
           loading={loadingDir}
           error={dirError}
           auditLogs={auditLogs}
@@ -318,15 +464,33 @@ export function App() {
           onClearAuditLogs={() => {
             void window.electronAPI?.clearAuditLogs().then(() => setAuditLogs([]));
           }}
+          dedupGroups={dedupGroups}
+          dedupCheckedPaths={dedupCheckedPaths}
+          onToggleDedupItem={handleToggleDedupItem}
+          dedupScanning={dedupScanning}
+          dedupProgress={dedupProgress}
+          dedupTotalReclaimBytes={dedupTotalReclaimBytes}
+          dedupCheckedBytes={dedupCheckedBytes}
+          fullyCheckedGroupIds={fullyCheckedGroupIds}
+          onMoveDedupChecked={() => void handleRequestMove(Array.from(dedupCheckedPaths), dedupCheckedBytes)}
+          onDeleteDedupChecked={() =>
+            handleRequestDelete(Array.from(dedupCheckedPaths), dedupCheckedBytes, fullyCheckedGroupIds.size)
+          }
         />
-        <RightInspector mode={mode} selectedEntries={selectedEntries} />
+        <RightInspector
+          mode={mode}
+          selectedEntries={selectedEntries}
+          dedupGroupCount={dedupGroups.length}
+          onApplySmartKeep={handleApplySmartKeep}
+          onClearDedupChecks={() => setDedupCheckedPaths(new Set())}
+        />
       </div>
 
       <BottomBar
-        selectedCount={selectedEntries.length}
-        estimatedReclaimBytes={selectedBytes}
+        selectedCount={bottomCount}
+        estimatedReclaimBytes={bottomBytes}
         scanProgressLabel={scanLabel}
-        isScanning={loadingDir}
+        isScanning={loadingDir || dedupScanning}
         onCancelScan={handleCancelScan}
       />
 
@@ -354,6 +518,7 @@ export function App() {
           destDir={pendingAction.destDir}
           hasExternalPaths={pendingValidation.hasExternalPaths}
           blockedPaths={pendingValidation.blocked}
+          fullWipeoutGroupCount={pendingAction.fullWipeoutGroupCount}
           onConfirm={() => void executePendingAction()}
           onClose={() => setPendingAction(null)}
         />

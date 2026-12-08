@@ -1,8 +1,9 @@
 import React from 'react';
-import { ArrowUp, CheckSquare, CopyCheck, FolderPlus, MoveRight, Trash2 } from 'lucide-react';
-import type { AppMode, AuditEntry, FileNode } from '../../types/ipc';
+import { ArrowUp, CheckSquare, FolderPlus, MoveRight, Trash2 } from 'lucide-react';
+import type { AppMode, AuditEntry, DedupGroup, DedupProgress, FileNode } from '../../types/ipc';
 import { AuditLogView } from '../audit/AuditLogView';
 import { FileList } from '../browser/FileList';
+import { DedupWorkspace } from '../dedup/DedupWorkspace';
 
 interface MainWorkspaceProps {
   mode: AppMode;
@@ -22,6 +23,16 @@ interface MainWorkspaceProps {
   auditLogs: AuditEntry[];
   onRefreshAuditLogs: () => void;
   onClearAuditLogs: () => void;
+  dedupGroups: DedupGroup[];
+  dedupCheckedPaths: Set<string>;
+  onToggleDedupItem: (path: string) => void;
+  dedupScanning: boolean;
+  dedupProgress: DedupProgress | null;
+  dedupTotalReclaimBytes: number;
+  dedupCheckedBytes: number;
+  fullyCheckedGroupIds: Set<string>;
+  onMoveDedupChecked: () => void;
+  onDeleteDedupChecked: () => void;
 }
 
 export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
@@ -41,7 +52,17 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   error,
   auditLogs,
   onRefreshAuditLogs,
-  onClearAuditLogs
+  onClearAuditLogs,
+  dedupGroups,
+  dedupCheckedPaths,
+  onToggleDedupItem,
+  dedupScanning,
+  dedupProgress,
+  dedupTotalReclaimBytes,
+  dedupCheckedBytes,
+  fullyCheckedGroupIds,
+  onMoveDedupChecked,
+  onDeleteDedupChecked
 }) => {
   const hasSelection = selectedPaths.size > 0;
 
@@ -133,15 +154,18 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         )}
 
         {mode === 'dedup' && (
-          <div className="flex h-full items-center justify-center p-6">
-            <div className="max-w-lg rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center">
-              <CopyCheck className="mx-auto mb-3 h-10 w-10 text-amber-400" />
-              <h2 className="text-base font-semibold text-slate-100">重複檔案與完全一致資料夾比對</h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                Task 4 將在此呈現重複群組卡片／表格、可釋放空間統計與批次清理操作。
-              </p>
-            </div>
-          </div>
+          <DedupWorkspace
+            groups={dedupGroups}
+            checkedPaths={dedupCheckedPaths}
+            onToggleItem={onToggleDedupItem}
+            scanning={dedupScanning}
+            progress={dedupProgress}
+            totalReclaimableBytes={dedupTotalReclaimBytes}
+            checkedBytes={dedupCheckedBytes}
+            fullyCheckedGroupIds={fullyCheckedGroupIds}
+            onMoveChecked={onMoveDedupChecked}
+            onDeleteChecked={onDeleteDedupChecked}
+          />
         )}
 
         {mode === 'audit' && (

@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { BatchOpProgress, DeleteMode, ElectronAPI, ScanProgress } from '../../src/types/ipc';
+import type {
+  BatchOpProgress,
+  DedupProgress,
+  DedupScanOptions,
+  DeleteMode,
+  ElectronAPI,
+  ScanProgress
+} from '../../src/types/ipc';
 
 const electronAPI: ElectronAPI = {
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
@@ -33,7 +40,19 @@ const electronAPI: ElectronAPI = {
     };
   },
   listAuditLogs: () => ipcRenderer.invoke('audit:list'),
-  clearAuditLogs: () => ipcRenderer.invoke('audit:clear')
+  clearAuditLogs: () => ipcRenderer.invoke('audit:clear'),
+  scanDuplicates: (options: DedupScanOptions, taskId?: string) =>
+    ipcRenderer.invoke('dedup:scan', options, taskId),
+  cancelDedupScan: (taskId: string) => ipcRenderer.invoke('dedup:cancel', taskId),
+  onDedupProgress: (callback: (progress: DedupProgress) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: DedupProgress) => {
+      callback(progress);
+    };
+    ipcRenderer.on('dedup:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('dedup:progress', listener);
+    };
+  }
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

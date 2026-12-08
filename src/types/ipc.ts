@@ -84,6 +84,54 @@ export interface AuditEntry {
   error?: string;
 }
 
+export type DedupTargetType = 'file' | 'folder';
+
+export type SmartKeepStrategy = 'keep_oldest' | 'keep_newest' | 'keep_shortest_path';
+
+export interface DedupItem {
+  path: string;
+  name: string;
+  size: number;
+  mtimeMs: number;
+  sourceRoot: string;
+}
+
+export interface DedupGroup {
+  id: string;
+  kind: DedupTargetType;
+  name: string;
+  unitSize: number;
+  mtimeMs: number;
+  fileCount?: number;
+  items: DedupItem[];
+  reclaimableBytes: number;
+}
+
+export interface DedupScanOptions {
+  sourcePaths: string[];
+  includeFiles: boolean;
+  includeFolders: boolean;
+  mtimeToleranceMs?: number;
+}
+
+export interface DedupProgress {
+  taskId: string;
+  currentPath: string;
+  scannedFiles: number;
+  scannedFolders: number;
+  done: boolean;
+  cancelled?: boolean;
+}
+
+export interface DedupScanResult {
+  groups: DedupGroup[];
+  totalScannedFiles: number;
+  totalScannedFolders: number;
+  totalReclaimableBytes: number;
+  cancelled?: boolean;
+  error?: string;
+}
+
 export interface AppInfo {
   platform: NodeJS.Platform;
   appVersion: string;
@@ -104,4 +152,7 @@ export interface ElectronAPI {
   onBatchProgress: (callback: (progress: BatchOpProgress) => void) => () => void;
   listAuditLogs: () => Promise<AuditEntry[]>;
   clearAuditLogs: () => Promise<void>;
+  scanDuplicates: (options: DedupScanOptions, taskId?: string) => Promise<DedupScanResult>;
+  cancelDedupScan: (taskId: string) => Promise<boolean>;
+  onDedupProgress: (callback: (progress: DedupProgress) => void) => () => void;
 }

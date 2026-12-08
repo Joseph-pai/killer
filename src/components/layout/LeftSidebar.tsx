@@ -1,7 +1,8 @@
 import React from 'react';
-import { Layers, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import type { AppMode, DriveInfo, SortField, SortOrder } from '../../types/ipc';
 import { TreeView } from '../browser/TreeView';
+import { DedupSourcePanel } from '../dedup/DedupSourcePanel';
 
 interface LeftSidebarProps {
   mode: AppMode;
@@ -10,6 +11,17 @@ interface LeftSidebarProps {
   onSelectPath: (path: string) => void;
   sortField: SortField;
   sortOrder: SortOrder;
+  dedupSources: string[];
+  onAddDedupSource: (path: string) => void;
+  onRemoveDedupSource: (path: string) => void;
+  onPickDedupFolder: () => void;
+  dedupIncludeFiles: boolean;
+  dedupIncludeFolders: boolean;
+  onToggleDedupIncludeFiles: () => void;
+  onToggleDedupIncludeFolders: () => void;
+  dedupScanning: boolean;
+  onStartDedupScan: () => void;
+  onCancelDedupScan: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -18,7 +30,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   currentPath,
   onSelectPath,
   sortField,
-  sortOrder
+  sortOrder,
+  dedupSources,
+  onAddDedupSource,
+  onRemoveDedupSource,
+  onPickDedupFolder,
+  dedupIncludeFiles,
+  dedupIncludeFolders,
+  onToggleDedupIncludeFiles,
+  onToggleDedupIncludeFolders,
+  dedupScanning,
+  onStartDedupScan,
+  onCancelDedupScan
 }) => {
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
@@ -45,17 +68,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         )}
 
         {mode === 'dedup' && (
-          <div className="space-y-3 p-1 text-xs text-slate-400">
-            <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/50 p-3">
-              <div className="mb-1 flex items-center gap-1.5 font-medium text-slate-200">
-                <Layers className="h-4 w-4 text-sky-400" />
-                <span>已選比對來源</span>
-              </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                Task 4 將支援勾選本機資料夾、外接硬碟或記憶卡路徑加入比對清單。
-              </p>
-            </div>
-          </div>
+          <DedupSourcePanel
+            drives={drives}
+            sourcePaths={dedupSources}
+            onAddSource={onAddDedupSource}
+            onRemoveSource={onRemoveDedupSource}
+            onPickFolder={onPickDedupFolder}
+            includeFiles={dedupIncludeFiles}
+            includeFolders={dedupIncludeFolders}
+            onToggleIncludeFiles={onToggleDedupIncludeFiles}
+            onToggleIncludeFolders={onToggleDedupIncludeFolders}
+            scanning={dedupScanning}
+            onStartScan={onStartDedupScan}
+            onCancelScan={onCancelDedupScan}
+          />
         )}
 
         {mode === 'audit' && (
@@ -66,7 +92,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <span>安全操作稽核</span>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Task 3 將記錄所有移動、垃圾桶刪除與異常跳過清單，提供完整追蹤。
+                記錄所有新增、移動、垃圾桶刪除與失敗跳過清單，確保本機與外接硬碟操作皆可追蹤。
               </p>
             </div>
           </div>
