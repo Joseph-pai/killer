@@ -1,12 +1,25 @@
 import React from 'react';
-import { Folder, HardDrive, Layers, ShieldAlert } from 'lucide-react';
-import type { AppMode } from '../../types/ipc';
+import { Layers, ShieldAlert } from 'lucide-react';
+import type { AppMode, DriveInfo, SortField, SortOrder } from '../../types/ipc';
+import { TreeView } from '../browser/TreeView';
 
 interface LeftSidebarProps {
   mode: AppMode;
+  drives: DriveInfo[];
+  currentPath: string;
+  onSelectPath: (path: string) => void;
+  sortField: SortField;
+  sortOrder: SortOrder;
 }
 
-export const LeftSidebar: React.FC<LeftSidebarProps> = ({ mode }) => {
+export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  mode,
+  drives,
+  currentPath,
+  onSelectPath,
+  sortField,
+  sortOrder
+}) => {
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
       <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
@@ -20,24 +33,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ mode }) => {
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto p-2">
         {mode === 'browser' && (
-          <div className="space-y-2 text-xs text-slate-400">
-            <div className="flex items-center gap-2 rounded-md bg-slate-800/60 px-2.5 py-2 text-slate-200">
-              <HardDrive className="h-4 w-4 text-sky-400" />
-              <span>本機與外接儲存裝置</span>
-            </div>
-            <div className="ml-3 border-l border-slate-800 pl-3 text-[11px] text-slate-500">
-              <div className="flex items-center gap-1.5 py-1">
-                <Folder className="h-3.5 w-3.5 text-amber-400/80" />
-                <span>Task 2 將掛載真實目錄樹與展開控制</span>
-              </div>
-            </div>
-          </div>
+          <TreeView
+            drives={drives}
+            currentPath={currentPath}
+            onSelectPath={onSelectPath}
+            sortField={sortField}
+            sortOrder={sortOrder}
+          />
         )}
 
         {mode === 'dedup' && (
-          <div className="space-y-3 text-xs text-slate-400">
+          <div className="space-y-3 p-1 text-xs text-slate-400">
             <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/50 p-3">
               <div className="mb-1 flex items-center gap-1.5 font-medium text-slate-200">
                 <Layers className="h-4 w-4 text-sky-400" />
@@ -51,7 +59,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ mode }) => {
         )}
 
         {mode === 'audit' && (
-          <div className="space-y-2 text-xs text-slate-400">
+          <div className="space-y-2 p-1 text-xs text-slate-400">
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
               <div className="mb-1 flex items-center gap-1.5 font-medium text-slate-200">
                 <ShieldAlert className="h-4 w-4 text-emerald-400" />

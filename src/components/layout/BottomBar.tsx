@@ -1,16 +1,21 @@
 import React from 'react';
 import { Music, Pause, Play, SkipBack, SkipForward, Volume2, XCircle } from 'lucide-react';
+import { formatBytes } from '../../utils/sortAndFormat';
 
 interface BottomBarProps {
   selectedCount: number;
   estimatedReclaimBytes: number;
   scanProgressLabel?: string;
+  isScanning?: boolean;
+  onCancelScan?: () => void;
 }
 
 export const BottomBar: React.FC<BottomBarProps> = ({
   selectedCount,
   estimatedReclaimBytes,
-  scanProgressLabel = '待命中'
+  scanProgressLabel = '待命中',
+  isScanning = false,
+  onCancelScan
 }) => {
   return (
     <footer className="flex h-14 shrink-0 items-center justify-between gap-4 border-t border-slate-800 bg-slate-900/95 px-4">
@@ -70,20 +75,21 @@ export const BottomBar: React.FC<BottomBarProps> = ({
       {/* Right: Scan Progress & Selection Summary */}
       <div className="flex shrink-0 items-center gap-4 border-l border-slate-800 pl-4 text-xs text-slate-400">
         <div className="flex items-center gap-2">
-          <span>狀態：{scanProgressLabel}</span>
+          <span className={isScanning ? 'text-sky-400' : 'text-slate-400'}>狀態：{scanProgressLabel}</span>
           <button
             type="button"
-            disabled
+            disabled={!isScanning}
+            onClick={onCancelScan}
             title="取消掃描"
-            className="inline-flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-500 opacity-50"
+            className="inline-flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
           >
             <XCircle className="h-3 w-3" />
             <span>取消</span>
           </button>
         </div>
         <div className="text-slate-300">
-          已選 <strong className="text-sky-400">{selectedCount}</strong> 項｜預估可釋放{' '}
-          <strong className="text-emerald-400">{estimatedReclaimBytes} B</strong>
+          已選 <strong className="text-sky-400">{selectedCount}</strong> 項｜合計{' '}
+          <strong className="text-emerald-400">{formatBytes(estimatedReclaimBytes)}</strong>
         </div>
       </div>
     </footer>

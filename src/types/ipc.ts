@@ -28,6 +28,23 @@ export interface FileNode {
   typeLabel: string;
 }
 
+export interface ScanProgress {
+  taskId: string;
+  currentPath: string;
+  scannedCount: number;
+  done: boolean;
+  cancelled?: boolean;
+  error?: string;
+}
+
+export interface ReadDirResult {
+  path: string;
+  entries: FileNode[];
+  totalCount: number;
+  cancelled?: boolean;
+  error?: string;
+}
+
 export interface AppInfo {
   platform: NodeJS.Platform;
   appVersion: string;
@@ -37,4 +54,8 @@ export interface AppInfo {
 export interface ElectronAPI {
   getAppInfo: () => Promise<AppInfo>;
   ping: () => Promise<string>;
+  listDrives: () => Promise<DriveInfo[]>;
+  readDirectory: (dirPath: string, taskId?: string) => Promise<ReadDirResult>;
+  cancelScan: (taskId: string) => Promise<boolean>;
+  onScanProgress: (callback: (progress: ScanProgress) => void) => () => void;
 }
