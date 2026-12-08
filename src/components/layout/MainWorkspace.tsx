@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowUp, CopyCheck, FolderPlus, History, MoveRight, Trash2 } from 'lucide-react';
-import type { AppMode, FileNode } from '../../types/ipc';
+import { ArrowUp, CheckSquare, CopyCheck, FolderPlus, MoveRight, Trash2 } from 'lucide-react';
+import type { AppMode, AuditEntry, FileNode } from '../../types/ipc';
+import { AuditLogView } from '../audit/AuditLogView';
 import { FileList } from '../browser/FileList';
 
 interface MainWorkspaceProps {
@@ -9,11 +10,18 @@ interface MainWorkspaceProps {
   entries: FileNode[];
   selectedPaths: Set<string>;
   onSelectEntry: (entry: FileNode, event: React.MouseEvent) => void;
+  onSelectAll: () => void;
   onOpenFolder: (folderPath: string) => void;
   onNavigateUp: () => void;
   canNavigateUp: boolean;
+  onRequestNewFolder: () => void;
+  onRequestMove: () => void;
+  onRequestDelete: () => void;
   loading: boolean;
   error: string | null;
+  auditLogs: AuditEntry[];
+  onRefreshAuditLogs: () => void;
+  onClearAuditLogs: () => void;
 }
 
 export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
@@ -22,12 +30,21 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   entries,
   selectedPaths,
   onSelectEntry,
+  onSelectAll,
   onOpenFolder,
   onNavigateUp,
   canNavigateUp,
+  onRequestNewFolder,
+  onRequestMove,
+  onRequestDelete,
   loading,
-  error
+  error,
+  auditLogs,
+  onRefreshAuditLogs,
+  onClearAuditLogs
 }) => {
+  const hasSelection = selectedPaths.size > 0;
+
   return (
     <main className="flex flex-1 flex-col overflow-hidden bg-slate-950">
       {/* Sub-toolbar */}
@@ -62,26 +79,39 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
             <>
               <button
                 type="button"
-                disabled
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs text-slate-400 opacity-60"
+                onClick={onSelectAll}
+                disabled={entries.length === 0}
+                title="全選目前目錄項目"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-xs text-slate-300 transition hover:bg-slate-700 disabled:opacity-40"
               >
-                <FolderPlus className="h-3.5 w-3.5" />
+                <CheckSquare className="h-3.5 w-3.5" />
+                <span>全選</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRequestNewFolder}
+                disabled={!currentPath}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-200 transition hover:bg-slate-700 disabled:opacity-40"
+              >
+                <FolderPlus className="h-3.5 w-3.5 text-sky-400" />
                 <span>新增資料夾</span>
               </button>
               <button
                 type="button"
-                disabled
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs text-slate-400 opacity-60"
+                onClick={onRequestMove}
+                disabled={!hasSelection}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-200 transition hover:bg-slate-700 disabled:opacity-40"
               >
-                <MoveRight className="h-3.5 w-3.5" />
+                <MoveRight className="h-3.5 w-3.5 text-sky-400" />
                 <span>移動到…</span>
               </button>
               <button
                 type="button"
-                disabled
-                className="inline-flex items-center gap-1 rounded-md border border-rose-900/60 bg-rose-950/40 px-2.5 py-1 text-xs text-rose-300/70 opacity-60"
+                onClick={onRequestDelete}
+                disabled={!hasSelection}
+                className="inline-flex items-center gap-1 rounded-md border border-rose-800/70 bg-rose-950/60 px-2.5 py-1 text-xs text-rose-200 transition hover:bg-rose-900/60 disabled:opacity-40"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
                 <span>移至垃圾桶</span>
               </button>
             </>
@@ -115,15 +145,11 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         )}
 
         {mode === 'audit' && (
-          <div className="flex h-full items-center justify-center p-6">
-            <div className="max-w-lg rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center">
-              <History className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
-              <h2 className="text-base font-semibold text-slate-100">清理紀錄與復原</h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                Task 3 將在此顯示每次移動、垃圾桶刪除與系統防呆攔截紀錄。
-              </p>
-            </div>
-          </div>
+          <AuditLogView
+            logs={auditLogs}
+            onRefresh={onRefreshAuditLogs}
+            onClear={onClearAuditLogs}
+          />
         )}
       </div>
     </main>

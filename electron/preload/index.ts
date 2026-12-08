@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ElectronAPI, ScanProgress } from '../../src/types/ipc';
+import type { BatchOpProgress, DeleteMode, ElectronAPI, ScanProgress } from '../../src/types/ipc';
 
 const electronAPI: ElectronAPI = {
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
@@ -15,7 +15,25 @@ const electronAPI: ElectronAPI = {
     return () => {
       ipcRenderer.removeListener('scan:progress', listener);
     };
-  }
+  },
+  createDirectory: (parentPath: string, folderName: string) =>
+    ipcRenderer.invoke('fs:createDir', parentPath, folderName),
+  selectDestinationDir: () => ipcRenderer.invoke('fs:selectDestinationDir'),
+  moveItems: (sourcePaths: string[], destDir: string) =>
+    ipcRenderer.invoke('fs:moveItems', sourcePaths, destDir),
+  deleteItems: (targetPaths: string[], mode: DeleteMode) =>
+    ipcRenderer.invoke('fs:deleteItems', targetPaths, mode),
+  onBatchProgress: (callback: (progress: BatchOpProgress) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: BatchOpProgress) => {
+      callback(progress);
+    };
+    ipcRenderer.on('op:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('op:progress', listener);
+    };
+  },
+  listAuditLogs: () => ipcRenderer.invoke('audit:list'),
+  clearAuditLogs: () => ipcRenderer.invoke('audit:clear')
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

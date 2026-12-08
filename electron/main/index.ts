@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
 import type { AppInfo } from '../../src/types/ipc';
+import { registerFileOpsIpcHandlers } from './ipc/fileOpsIpc';
 import { registerFsIpcHandlers } from './ipc/fsIpc';
 
 let mainWindow: BrowserWindow | null = null;
@@ -50,6 +51,7 @@ function registerBaseIpcHandlers(): void {
 app.whenReady().then(() => {
   registerBaseIpcHandlers();
   registerFsIpcHandlers(() => mainWindow);
+  registerFileOpsIpcHandlers(() => mainWindow);
   createMainWindow();
 
   app.on('activate', () => {

@@ -45,6 +45,45 @@ export interface ReadDirResult {
   error?: string;
 }
 
+export type DeleteMode = 'trash' | 'permanent';
+
+export type BatchActionType = 'create_dir' | 'move' | 'trash' | 'permanent_delete';
+
+export interface BatchItemResult {
+  path: string;
+  targetPath?: string;
+  size: number;
+  success: boolean;
+  error?: string;
+  trashUnsupported?: boolean;
+}
+
+export interface BatchOpResult {
+  action: BatchActionType;
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: BatchItemResult[];
+}
+
+export interface BatchOpProgress {
+  action: BatchActionType;
+  completed: number;
+  total: number;
+  currentPath: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  timestamp: number;
+  action: BatchActionType;
+  sourcePath: string;
+  targetPath?: string;
+  size: number;
+  success: boolean;
+  error?: string;
+}
+
 export interface AppInfo {
   platform: NodeJS.Platform;
   appVersion: string;
@@ -58,4 +97,11 @@ export interface ElectronAPI {
   readDirectory: (dirPath: string, taskId?: string) => Promise<ReadDirResult>;
   cancelScan: (taskId: string) => Promise<boolean>;
   onScanProgress: (callback: (progress: ScanProgress) => void) => () => void;
+  createDirectory: (parentPath: string, folderName: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  selectDestinationDir: () => Promise<string | null>;
+  moveItems: (sourcePaths: string[], destDir: string) => Promise<BatchOpResult>;
+  deleteItems: (targetPaths: string[], mode: DeleteMode) => Promise<BatchOpResult>;
+  onBatchProgress: (callback: (progress: BatchOpProgress) => void) => () => void;
+  listAuditLogs: () => Promise<AuditEntry[]>;
+  clearAuditLogs: () => Promise<void>;
 }
