@@ -1,0 +1,53 @@
+import React from 'react';
+import { FileText, Info, ShieldCheck } from 'lucide-react';
+import type { AppMode } from '../../types/ipc';
+
+interface RightInspectorProps {
+  mode: AppMode;
+}
+
+export const RightInspector: React.FC<RightInspectorProps> = ({ mode }) => {
+  return (
+    <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900/60">
+      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          預覽與操作面板
+        </span>
+        <Info className="h-3.5 w-3.5 text-slate-500" />
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+          <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-200">
+            <FileText className="h-4 w-4 text-sky-400" />
+            <span>項目詳細資訊 (Metadata)</span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            選取檔案或資料夾後，將顯示完整路徑、檔案大小、建立／修改時間與檔案類型。
+          </p>
+        </div>
+
+        {mode === 'dedup' && (
+          <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3">
+            <div className="mb-1.5 flex items-center gap-1.5 font-medium text-amber-300">
+              <ShieldCheck className="h-4 w-4" />
+              <span>智慧保留一份策略</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              預設至少保留 1 份原始檔案或資料夾，避免整組清空造成資料遺失。
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+          <div className="mb-1.5 font-medium text-slate-200">安全操作防護</div>
+          <ul className="space-y-1 text-[11px] text-slate-400">
+            <li>• 刪除預設移至系統垃圾桶／資源回收筒</li>
+            <li>• 外接硬碟不支援垃圾桶時將二次確認</li>
+            <li>• 系統關鍵目錄自動防呆鎖定</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+  );
+};
