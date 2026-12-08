@@ -1,6 +1,7 @@
 import React from 'react';
 import { File as FileIcon, Folder, Image as ImageIcon, Music } from 'lucide-react';
 import type { FileNode } from '../../types/ipc';
+import { isAudioExtension } from '../../utils/mediaUtils';
 import { formatBytes, formatDateTime } from '../../utils/sortAndFormat';
 
 interface FileListProps {
@@ -8,6 +9,7 @@ interface FileListProps {
   selectedPaths: Set<string>;
   onSelectEntry: (entry: FileNode, event: React.MouseEvent) => void;
   onOpenFolder: (folderPath: string) => void;
+  onPlayAudio?: (entry: FileNode) => void;
   loading: boolean;
   error: string | null;
 }
@@ -30,6 +32,7 @@ export const FileList: React.FC<FileListProps> = ({
   selectedPaths,
   onSelectEntry,
   onOpenFolder,
+  onPlayAudio,
   loading,
   error
 }) => {
@@ -78,6 +81,8 @@ export const FileList: React.FC<FileListProps> = ({
                 onDoubleClick={() => {
                   if (entry.isDirectory) {
                     onOpenFolder(entry.path);
+                  } else if (isAudioExtension(entry.extension) && onPlayAudio) {
+                    onPlayAudio(entry);
                   }
                 }}
                 className={`cursor-pointer select-none transition ${

@@ -4,6 +4,12 @@ import type { AppInfo } from '../../src/types/ipc';
 import { registerDedupIpcHandlers } from './ipc/dedupIpc';
 import { registerFileOpsIpcHandlers } from './ipc/fileOpsIpc';
 import { registerFsIpcHandlers } from './ipc/fsIpc';
+import {
+  registerMediaProtocolHandler,
+  registerMediaSchemePrivileges
+} from './services/mediaProtocol';
+
+registerMediaSchemePrivileges();
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -50,6 +56,7 @@ function registerBaseIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  registerMediaProtocolHandler();
   registerBaseIpcHandlers();
   registerFsIpcHandlers(() => mainWindow);
   registerFileOpsIpcHandlers(() => mainWindow);

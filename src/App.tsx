@@ -28,6 +28,7 @@ import {
   calculateCheckedBytes,
   findFullyCheckedGroups
 } from './utils/dedupHelpers';
+import { getNextTrackIndex, isAudioExtension } from './utils/mediaUtils';
 import { validateOperationTargets } from './utils/pathGuard';
 import { sortFileNodes } from './utils/sortAndFormat';
 
@@ -85,6 +86,10 @@ export function App() {
   const [dedupTotalReclaimBytes, setDedupTotalReclaimBytes] = useState(0);
   const [dedupCheckedPaths, setDedupCheckedPaths] = useState<Set<string>>(new Set());
   const activeDedupTaskRef = useRef<string | null>(null);
+
+  // Task 5: Audio Playlist State
+  const [audioPlaylist, setAudioPlaylist] = useState<FileNode[]>([]);
+  const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(-1);
 
   const sortedEntries = useMemo(() => {
     return sortFileNodes(rawEntries, sortField, sortOrder, true);
@@ -295,6 +300,23 @@ export function App() {
     setDedupCheckedPaths(applySmartKeepStrategy(dedupGroups, strategy));
   };
 
+  const handlePlayAudio = (entry: FileNode) => {
+    const tracksInDir = sortedEntries.filter((e) => !e.isDirectory && isAudioExtension(e.extension));
+    const list = tracksInDir.length > 0 ? tracksInDir : [entry];
+    const idx = list.findIndex((t) => t.path === entry.path);
+    setAudioPlaylist(list);
+    setCurrentTrackIndex(idx >= 0 ? idx : 0);
+  };
+
+  const handleStepTrack = (direction: 'prev' | 'next') => {
+    const nextIdx = getNextTrackIndex(currentTrackIndex, audioPlaylist.length, direction);
+    if (nextIdx >= 0) {
+      setCurrentTrackIndex(nextIdx);
+    }
+  };
+
+  const currentTrack = currentTrackIndex >= 0 ? (audioPlaylist[currentTrackIndex] ?? null) : null;
+
   const handleRequestMove = async (overridePaths?: string[], overrideBytes?: number) => {
     const paths = overridePaths ?? selectedEntries.map((e) => e.path);
     if (paths.length === 0 || !window.electronAPI?.selectDestinationDir) return;
@@ -459,6 +481,8 @@ export function App() {
           onRequestDelete={() => handleRequestDelete()}
           loading={loadingDir}
           error={dirError}
+          thumbnailSize={thumbnailSize}
+          onPlayAudio={handlePlayAudio}
           auditLogs={auditLogs}
           onRefreshAuditLogs={() => void refreshAuditLogs()}
           onClearAuditLogs={() => {
@@ -483,6 +507,7 @@ export function App() {
           dedupGroupCount={dedupGroups.length}
           onApplySmartKeep={handleApplySmartKeep}
           onClearDedupChecks={() => setDedupCheckedPaths(new Set())}
+          onPlayAudio={handlePlayAudio}
         />
       </div>
 
@@ -492,6 +517,10 @@ export function App() {
         scanProgressLabel={scanLabel}
         isScanning={loadingDir || dedupScanning}
         onCancelScan={handleCancelScan}
+        currentTrack={currentTrack}
+        hasPlaylist={audioPlaylist.length > 0}
+        onPrevTrack={() => handleStepTrack('prev')}
+        onNextTrack={() => handleStepTrack('next')}
       />
 
       {showNewFolderModal && currentPath && (

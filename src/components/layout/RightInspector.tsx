@@ -1,6 +1,7 @@
 import React from 'react';
-import { FileText, Info, ShieldCheck, Sparkles } from 'lucide-react';
+import { FileText, Image as ImageIcon, Info, Music, Play, ShieldCheck, Sparkles } from 'lucide-react';
 import type { AppMode, FileNode, SmartKeepStrategy } from '../../types/ipc';
+import { buildMediaUrl, isAudioExtension, isImageExtension } from '../../utils/mediaUtils';
 import { formatBytes, formatDateTime } from '../../utils/sortAndFormat';
 
 interface RightInspectorProps {
@@ -9,6 +10,7 @@ interface RightInspectorProps {
   dedupGroupCount?: number;
   onApplySmartKeep?: (strategy: SmartKeepStrategy) => void;
   onClearDedupChecks?: () => void;
+  onPlayAudio?: (entry: FileNode) => void;
 }
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
@@ -16,10 +18,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   selectedEntries,
   dedupGroupCount = 0,
   onApplySmartKeep,
-  onClearDedupChecks
+  onClearDedupChecks,
+  onPlayAudio
 }) => {
   const primary = selectedEntries.length === 1 ? selectedEntries[0] : null;
   const totalBytes = selectedEntries.reduce((sum, item) => sum + (item.isDirectory ? 0 : item.size), 0);
+  const primaryIsImage = Boolean(primary && !primary.isDirectory && isImageExtension(primary.extension));
+  const primaryIsAudio = Boolean(primary && !primary.isDirectory && isAudioExtension(primary.extension));
 
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900/60">
@@ -31,6 +36,39 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+        {mode !== 'dedup' && primaryIsImage && primary && (
+          <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
+            <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-200">
+              <ImageIcon className="h-4 w-4 text-emerald-400" />
+              <span>圖片預覽</span>
+            </div>
+            <div className="flex max-h-56 items-center justify-center overflow-hidden rounded-md bg-black/60">
+              <img
+                src={buildMediaUrl(primary.path)}
+                alt={primary.name}
+                className="max-h-56 w-auto object-contain"
+              />
+            </div>
+          </div>
+        )}
+
+        {mode !== 'dedup' && primaryIsAudio && primary && onPlayAudio && (
+          <div className="rounded-lg border border-violet-900/60 bg-violet-950/30 p-3">
+            <div className="mb-2 flex items-center gap-1.5 font-medium text-violet-200">
+              <Music className="h-4 w-4 text-violet-400" />
+              <span>音訊檔案試聽</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onPlayAudio(primary)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 font-medium text-white transition hover:bg-violet-500"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>載入並播放此曲目</span>
+            </button>
+          </div>
+        )}
+
         {mode !== 'dedup' && (
           <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-200">

@@ -1,8 +1,16 @@
-import React from 'react';
-import { ArrowUp, CheckSquare, FolderPlus, MoveRight, Trash2 } from 'lucide-react';
-import type { AppMode, AuditEntry, DedupGroup, DedupProgress, FileNode } from '../../types/ipc';
+import React, { useState } from 'react';
+import { ArrowUp, CheckSquare, FolderPlus, LayoutGrid, List, MoveRight, Trash2 } from 'lucide-react';
+import type {
+  AppMode,
+  AuditEntry,
+  DedupGroup,
+  DedupProgress,
+  FileNode,
+  ThumbnailSize
+} from '../../types/ipc';
 import { AuditLogView } from '../audit/AuditLogView';
 import { FileList } from '../browser/FileList';
+import { ThumbnailGrid } from '../browser/ThumbnailGrid';
 import { DedupWorkspace } from '../dedup/DedupWorkspace';
 
 interface MainWorkspaceProps {
@@ -20,6 +28,8 @@ interface MainWorkspaceProps {
   onRequestDelete: () => void;
   loading: boolean;
   error: string | null;
+  thumbnailSize: ThumbnailSize;
+  onPlayAudio: (entry: FileNode) => void;
   auditLogs: AuditEntry[];
   onRefreshAuditLogs: () => void;
   onClearAuditLogs: () => void;
@@ -50,6 +60,8 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   onRequestDelete,
   loading,
   error,
+  thumbnailSize,
+  onPlayAudio,
   auditLogs,
   onRefreshAuditLogs,
   onClearAuditLogs,
@@ -64,6 +76,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
   onMoveDedupChecked,
   onDeleteDedupChecked
 }) => {
+  const [viewType, setViewType] = useState<'list' | 'grid'>('list');
   const hasSelection = selectedPaths.size > 0;
 
   return (
@@ -98,6 +111,24 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
         <div className="flex shrink-0 items-center gap-2">
           {mode === 'browser' && (
             <>
+              <div className="flex items-center rounded-md border border-slate-700 bg-slate-900 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewType('list')}
+                  title="列表檢視"
+                  className={`rounded p-1 ${viewType === 'list' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewType('grid')}
+                  title="縮圖網格檢視"
+                  className={`rounded p-1 ${viewType === 'grid' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={onSelectAll}
@@ -142,16 +173,29 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
 
       {/* Main Content Area */}
       <div className="min-h-0 flex-1 overflow-hidden">
-        {mode === 'browser' && (
-          <FileList
-            entries={entries}
-            selectedPaths={selectedPaths}
-            onSelectEntry={onSelectEntry}
-            onOpenFolder={onOpenFolder}
-            loading={loading}
-            error={error}
-          />
-        )}
+        {mode === 'browser' &&
+          (viewType === 'list' ? (
+            <FileList
+              entries={entries}
+              selectedPaths={selectedPaths}
+              onSelectEntry={onSelectEntry}
+              onOpenFolder={onOpenFolder}
+              onPlayAudio={onPlayAudio}
+              loading={loading}
+              error={error}
+            />
+          ) : (
+            <ThumbnailGrid
+              entries={entries}
+              selectedPaths={selectedPaths}
+              thumbnailSize={thumbnailSize}
+              onSelectEntry={onSelectEntry}
+              onOpenFolder={onOpenFolder}
+              onPlayAudio={onPlayAudio}
+              loading={loading}
+              error={error}
+            />
+          ))}
 
         {mode === 'dedup' && (
           <DedupWorkspace
