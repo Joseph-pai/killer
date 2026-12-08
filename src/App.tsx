@@ -103,6 +103,8 @@ export function App() {
   const [dedupSources, setDedupSources] = useState<string[]>([]);
   const [dedupIncludeFiles, setDedupIncludeFiles] = useState(true);
   const [dedupIncludeFolders, setDedupIncludeFolders] = useState(true);
+  const [dedupCrossSourceOnly, setDedupCrossSourceOnly] = useState(true);
+  const [dedupMatchParentStructure, setDedupMatchParentStructure] = useState(false);
   const [dedupFileCategories, setDedupFileCategories] = useState<DedupFileCategory[]>([
     'documents',
     'images',
@@ -357,7 +359,9 @@ export function App() {
           mtimeToleranceMs: 2000,
           fileCategories: dedupFileCategories,
           customExtensions,
-          includeHidden: showHidden
+          includeHidden: showHidden,
+          crossSourceOnly: dedupCrossSourceOnly,
+          matchParentStructure: dedupMatchParentStructure
         },
         taskId
       );
@@ -377,6 +381,8 @@ export function App() {
     dedupSources,
     dedupIncludeFiles,
     dedupIncludeFolders,
+    dedupCrossSourceOnly,
+    dedupMatchParentStructure,
     dedupFileCategories,
     dedupCustomExtensionsText,
     showHidden
@@ -593,6 +599,10 @@ export function App() {
           dedupIncludeFolders={dedupIncludeFolders}
           onToggleDedupIncludeFiles={() => setDedupIncludeFiles((v) => !v)}
           onToggleDedupIncludeFolders={() => setDedupIncludeFolders((v) => !v)}
+          dedupCrossSourceOnly={dedupCrossSourceOnly}
+          dedupMatchParentStructure={dedupMatchParentStructure}
+          onToggleDedupCrossSourceOnly={() => setDedupCrossSourceOnly((v) => !v)}
+          onToggleDedupMatchParentStructure={() => setDedupMatchParentStructure((v) => !v)}
           dedupFileCategories={dedupFileCategories}
           onToggleDedupFileCategory={handleToggleDedupFileCategory}
           dedupCustomExtensionsText={dedupCustomExtensionsText}
@@ -686,6 +696,7 @@ export function App() {
           width={rightWidth}
           mode={mode}
           selectedEntries={selectedEntries}
+          thumbnailSize={thumbnailSize}
           dedupGroupCount={dedupGroups.length}
           dedupSources={dedupSources}
           activeSmartKeepLabel={activeSmartKeepLabel}

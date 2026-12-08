@@ -13,11 +13,19 @@ interface AuditLogViewProps {
 const ACTION_LABELS: Record<BatchActionType, string> = {
   create_dir: '新增資料夾',
   move: '移動',
-  trash: '移至系統垃圾桶',
+  trash: '系統垃圾桶',
   app_trash: '安全回收區',
   permanent_delete: '永久刪除',
   restore: '一鍵還原'
 };
+
+function formatTargetDisplay(entry: AuditEntry): string {
+  if (!entry.targetPath) return '';
+  if (entry.action === 'app_trash') {
+    return '安全回收區（可點擊右側「一鍵還原」原地復原）';
+  }
+  return entry.targetPath;
+}
 
 export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh, onClear, onRestore }) => {
   return (
@@ -54,14 +62,14 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh, onC
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full table-fixed border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 text-xs text-slate-400">
               <tr>
-                <th className="w-40 px-4 py-2.5">時間</th>
-                <th className="w-32 px-3 py-2.5">動作</th>
+                <th className="w-36 px-4 py-2.5">時間</th>
+                <th className="w-28 px-3 py-2.5">動作</th>
                 <th className="px-3 py-2.5">來源路徑 → 目標</th>
                 <th className="w-24 px-3 py-2.5 text-right">大小</th>
-                <th className="w-24 px-3 py-2.5">狀態</th>
+                <th className="w-20 px-3 py-2.5">狀態</th>
                 <th className="w-28 px-3 py-2.5 text-right">復原</th>
               </tr>
             </thead>
@@ -78,17 +86,26 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh, onC
                     <td className="px-4 py-2.5 font-mono text-xs text-slate-400">
                       {formatDateTime(entry.timestamp)}
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-200">{ACTION_LABELS[entry.action]}</td>
+                    <td className="truncate px-3 py-2.5 font-medium text-slate-200">
+                      {ACTION_LABELS[entry.action]}
+                    </td>
                     <td className="px-3 py-2.5">
                       <div className="truncate font-mono text-xs text-slate-300" title={entry.sourcePath}>
                         {entry.sourcePath}
                       </div>
                       {entry.targetPath && (
-                        <div className="truncate font-mono text-xs text-sky-400" title={entry.targetPath}>
-                          → {entry.targetPath}
+                        <div
+                          className="truncate font-mono text-xs text-sky-400"
+                          title={entry.targetPath}
+                        >
+                          → {formatTargetDisplay(entry)}
                         </div>
                       )}
-                      {entry.error && <div className="text-xs text-rose-400">{entry.error}</div>}
+                      {entry.error && (
+                        <div className="truncate text-xs text-rose-400" title={entry.error}>
+                          {entry.error}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono text-xs text-slate-400">
                       {formatBytes(entry.size)}
@@ -96,13 +113,13 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh, onC
                     <td className="px-3 py-2.5">
                       {entry.success ? (
                         <span className="inline-flex items-center gap-1 text-xs text-emerald-400">
-                          <CheckCircle2 className="h-4 w-4" />
-                          成功
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                          <span>成功</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-xs text-rose-400">
-                          <XCircle className="h-4 w-4" />
-                          失敗
+                          <XCircle className="h-4 w-4 shrink-0" />
+                          <span>失敗</span>
                         </span>
                       )}
                     </td>

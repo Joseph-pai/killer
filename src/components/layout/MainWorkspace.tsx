@@ -218,6 +218,7 @@ export const MainWorkspace: React.FC<MainWorkspaceProps> = ({
             <FileList
               entries={entries}
               selectedPaths={selectedPaths}
+              thumbnailSize={thumbnailSize}
               onSelectEntry={onSelectEntry}
               onOpenFolder={onOpenFolder}
               onPlayAudio={onPlayAudio}

@@ -90,8 +90,6 @@ export type DedupTargetType = 'file' | 'folder';
 export type DedupFileCategory = 'all_non_system' | 'documents' | 'images' | 'audio' | 'video' | 'custom';
 
 export type SmartKeepStrategy =
-  | 'keep_oldest'
-  | 'keep_newest'
   | 'keep_shortest_path'
   | 'keep_longest_path'
   | 'keep_by_source';
@@ -123,6 +121,8 @@ export interface DedupScanOptions {
   fileCategories?: DedupFileCategory[];
   customExtensions?: string[];
   includeHidden?: boolean;
+  crossSourceOnly?: boolean;
+  matchParentStructure?: boolean;
 }
 
 export interface DedupProgress {

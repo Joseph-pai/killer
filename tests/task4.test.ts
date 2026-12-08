@@ -93,13 +93,13 @@ describe('Task 4: Smart Keep & Anti-Wipeout Guard', () => {
       }
     ];
 
-    const keepOldest = applySmartKeepStrategy(groups, 'keep_oldest');
-    expect([...keepOldest]).toEqual(['/long/path/dup.jpg']);
-    expect(findFullyCheckedGroups(groups, keepOldest)).toHaveLength(0);
-    expect(calculateCheckedBytes(groups, keepOldest)).toBe(1000);
+    const keepShortest = applySmartKeepStrategy(groups, 'keep_shortest_path');
+    expect([...keepShortest]).toEqual(['/long/path/dup.jpg']);
+    expect(findFullyCheckedGroups(groups, keepShortest)).toHaveLength(0);
+    expect(calculateCheckedBytes(groups, keepShortest)).toBe(1000);
 
-    const keepNewest = applySmartKeepStrategy(groups, 'keep_newest');
-    expect([...keepNewest]).toEqual(['/a/dup.jpg']);
+    const keepLongest = applySmartKeepStrategy(groups, 'keep_longest_path');
+    expect([...keepLongest]).toEqual(['/a/dup.jpg']);
 
     const allChecked = new Set(['/a/dup.jpg', '/long/path/dup.jpg']);
     expect(findFullyCheckedGroups(groups, allChecked)).toHaveLength(1);

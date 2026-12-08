@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   FileText,
@@ -7,10 +7,13 @@ import {
   Info,
   Music,
   Play,
+  RotateCcw,
   ShieldCheck,
-  Sparkles
+  Sparkles,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
-import type { AppMode, FileNode, SmartKeepStrategy } from '../../types/ipc';
+import type { AppMode, FileNode, SmartKeepStrategy, ThumbnailSize } from '../../types/ipc';
 import { buildMediaUrl, isAudioExtension, isImageExtension } from '../../utils/mediaUtils';
 import { formatBytes, formatDateTime } from '../../utils/sortAndFormat';
 
@@ -18,6 +21,7 @@ interface RightInspectorProps {
   width: number;
   mode: AppMode;
   selectedEntries: FileNode[];
+  thumbnailSize: ThumbnailSize;
   dedupGroupCount?: number;
   dedupSources?: string[];
   activeSmartKeepLabel?: string | null;
@@ -27,10 +31,18 @@ interface RightInspectorProps {
   onPlayAudio?: (entry: FileNode) => void;
 }
 
+const PREVIEW_HEIGHT_BY_SIZE: Record<ThumbnailSize, string> = {
+  sm: 'h-36',
+  md: 'h-48',
+  lg: 'h-64',
+  xl: 'h-80'
+};
+
 export const RightInspector: React.FC<RightInspectorProps> = ({
   width,
   mode,
   selectedEntries,
+  thumbnailSize,
   dedupGroupCount = 0,
   dedupSources = [],
   activeSmartKeepLabel = null,
@@ -39,10 +51,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onClearDedupChecks,
   onPlayAudio
 }) => {
+  const [imageScale, setImageScale] = useState<number>(1);
   const primary = selectedEntries.length === 1 ? selectedEntries[0] : null;
   const totalBytes = selectedEntries.reduce((sum, item) => sum + (item.isDirectory ? 0 : item.size), 0);
   const primaryIsImage = Boolean(primary && !primary.isDirectory && isImageExtension(primary.extension));
   const primaryIsAudio = Boolean(primary && !primary.isDirectory && isAudioExtension(primary.extension));
+
+  useEffect(() => {
+    setImageScale(1);
+  }, [primary?.path]);
 
   const ruleBtnClass = (label: string) =>
     `w-full rounded-md border px-3 py-2 text-left text-xs font-medium transition disabled:opacity-40 ${
@@ -66,15 +83,49 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
         {mode !== 'dedup' && primaryIsImage && primary && (
           <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-            <div className="mb-2 flex items-center gap-2 font-medium text-slate-200">
-              <ImageIcon className="h-5 w-5 text-emerald-400" />
-              <span>圖片預覽</span>
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-medium text-slate-200">
+                <ImageIcon className="h-5 w-5 text-emerald-400" />
+                <span>圖片預覽</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setImageScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))}
+                  title="縮小預覽"
+                  className="rounded p-1 text-slate-300 hover:bg-slate-800"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </button>
+                <span className="min-w-[40px] text-center font-mono text-xs text-slate-400">
+                  {Math.round(imageScale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setImageScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))))}
+                  title="放大預覽"
+                  className="rounded p-1 text-slate-300 hover:bg-slate-800"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImageScale(1)}
+                  title="重設縮放"
+                  className="rounded p-1 text-slate-300 hover:bg-slate-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="flex max-h-60 items-center justify-center overflow-hidden rounded-md bg-black/60">
+            <div
+              className={`flex items-center justify-center overflow-auto rounded-md bg-black/60 ${PREVIEW_HEIGHT_BY_SIZE[thumbnailSize]}`}
+            >
               <img
                 src={buildMediaUrl(primary.path)}
                 alt={primary.name}
-                className="max-h-60 w-auto object-contain"
+                style={{ transform: `scale(${imageScale})`, transformOrigin: 'center center' }}
+                className="max-h-full w-auto object-contain transition-transform duration-150"
               />
             </div>
           </div>
@@ -161,7 +212,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>智慧保留一份規則</span>
             </div>
             <p className="text-xs leading-relaxed text-slate-400">
-              自動為每組保留 1 份，並勾選其餘複本。若兩份修改時間完全相同，建議改選「優先保留來源目錄」或「反轉勾選」。
+              自動為每組保留 1 份，並勾選其餘複本以供移動或安全回收。
             </p>
 
             {dedupSources.length > 1 && (
@@ -189,22 +240,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
 
             <div className="space-y-1.5">
-              <button
-                type="button"
-                disabled={dedupGroupCount === 0}
-                onClick={() => onApplySmartKeep?.('keep_oldest')}
-                className={ruleBtnClass('keep_oldest')}
-              >
-                保留最舊修改時間（勾選較新複本）
-              </button>
-              <button
-                type="button"
-                disabled={dedupGroupCount === 0}
-                onClick={() => onApplySmartKeep?.('keep_newest')}
-                className={ruleBtnClass('keep_newest')}
-              >
-                保留最新修改時間（勾選較舊複本）
-              </button>
               <button
                 type="button"
                 disabled={dedupGroupCount === 0}

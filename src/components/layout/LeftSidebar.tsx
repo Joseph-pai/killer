@@ -21,6 +21,10 @@ interface LeftSidebarProps {
   dedupIncludeFolders: boolean;
   onToggleDedupIncludeFiles: () => void;
   onToggleDedupIncludeFolders: () => void;
+  dedupCrossSourceOnly: boolean;
+  dedupMatchParentStructure: boolean;
+  onToggleDedupCrossSourceOnly: () => void;
+  onToggleDedupMatchParentStructure: () => void;
   dedupFileCategories: DedupFileCategory[];
   onToggleDedupFileCategory: (cat: DedupFileCategory) => void;
   dedupCustomExtensionsText: string;
@@ -47,6 +51,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   dedupIncludeFolders,
   onToggleDedupIncludeFiles,
   onToggleDedupIncludeFolders,
+  dedupCrossSourceOnly,
+  dedupMatchParentStructure,
+  onToggleDedupCrossSourceOnly,
+  onToggleDedupMatchParentStructure,
   dedupFileCategories,
   onToggleDedupFileCategory,
   dedupCustomExtensionsText,
@@ -94,6 +102,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             includeFolders={dedupIncludeFolders}
             onToggleIncludeFiles={onToggleDedupIncludeFiles}
             onToggleIncludeFolders={onToggleDedupIncludeFolders}
+            crossSourceOnly={dedupCrossSourceOnly}
+            matchParentStructure={dedupMatchParentStructure}
+            onToggleCrossSourceOnly={onToggleDedupCrossSourceOnly}
+            onToggleMatchParentStructure={onToggleDedupMatchParentStructure}
             fileCategories={dedupFileCategories}
             onToggleFileCategory={onToggleDedupFileCategory}
             customExtensionsText={dedupCustomExtensionsText}

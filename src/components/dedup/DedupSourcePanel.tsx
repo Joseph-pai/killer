@@ -12,6 +12,10 @@ interface DedupSourcePanelProps {
   includeFolders: boolean;
   onToggleIncludeFiles: () => void;
   onToggleIncludeFolders: () => void;
+  crossSourceOnly: boolean;
+  matchParentStructure: boolean;
+  onToggleCrossSourceOnly: () => void;
+  onToggleMatchParentStructure: () => void;
   fileCategories: DedupFileCategory[];
   onToggleFileCategory: (cat: DedupFileCategory) => void;
   customExtensionsText: string;
@@ -40,6 +44,10 @@ export const DedupSourcePanel: React.FC<DedupSourcePanelProps> = ({
   includeFolders,
   onToggleIncludeFiles,
   onToggleIncludeFolders,
+  crossSourceOnly,
+  matchParentStructure,
+  onToggleCrossSourceOnly,
+  onToggleMatchParentStructure,
   fileCategories,
   onToggleFileCategory,
   customExtensionsText,
@@ -145,6 +153,32 @@ export const DedupSourcePanel: React.FC<DedupSourcePanelProps> = ({
             className="h-4 w-4 accent-sky-500"
           />
           <span>重複檔案（名稱＋大小＋時間）</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 pt-1">
+          <input
+            type="checkbox"
+            checked={crossSourceOnly}
+            onChange={onToggleCrossSourceOnly}
+            disabled={scanning}
+            className="mt-0.5 h-4 w-4 accent-sky-500"
+          />
+          <div>
+            <div>僅跨不同來源比對</div>
+            <div className="text-[11px] text-slate-500">同一來源內的子目錄不互相比對</div>
+          </div>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2">
+          <input
+            type="checkbox"
+            checked={matchParentStructure}
+            onChange={onToggleMatchParentStructure}
+            disabled={scanning}
+            className="mt-0.5 h-4 w-4 accent-sky-500"
+          />
+          <div>
+            <div>上層資料夾名稱須一致</div>
+            <div className="text-[11px] text-slate-500">避免不同業務資料夾的同名檔誤判</div>
+          </div>
         </label>
       </div>
 

@@ -66,6 +66,36 @@ describe('Updates: Hidden files toggle & Dedup file category filter', () => {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('respects crossSourceOnly and matchParentStructure options', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'killer-cross-'));
+    try {
+      // Same file in two subfolders of SourceA (should be ignored when crossSourceOnly=true)
+      await writeDatedFile(path.join(tmpDir, 'SourceA', 'Jan', 'report.pdf'), 'pdfdata', 1700000000);
+      await writeDatedFile(path.join(tmpDir, 'SourceA', 'Feb', 'report.pdf'), 'pdfdata', 1700000000);
+
+      // Same file across SourceA and SourceB with matching parent folder 'Course'
+      await writeDatedFile(path.join(tmpDir, 'SourceA', 'Course', 'slide.pdf'), 'slidedata', 1700000000);
+      await writeDatedFile(path.join(tmpDir, 'SourceB', 'Course', 'slide.pdf'), 'slidedata', 1700000000);
+
+      // Same file across SourceA and SourceB with DIFFERENT parent folders
+      await writeDatedFile(path.join(tmpDir, 'SourceA', 'DirX', 'misc.pdf'), 'miscdata', 1700000000);
+      await writeDatedFile(path.join(tmpDir, 'SourceB', 'DirY', 'misc.pdf'), 'miscdata', 1700000000);
+
+      const res = await runDuplicateScan({
+        sourcePaths: [path.join(tmpDir, 'SourceA'), path.join(tmpDir, 'SourceB')],
+        includeFiles: true,
+        includeFolders: false,
+        fileCategories: ['documents'],
+        crossSourceOnly: true,
+        matchParentStructure: true
+      });
+
+      expect(res.groups.map((g) => g.name)).toEqual(['slide.pdf']);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('Updates: Nested path collapse, Safe Trash & One-click Restore', () => {

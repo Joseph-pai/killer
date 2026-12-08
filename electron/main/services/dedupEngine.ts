@@ -141,6 +141,15 @@ function isInsideAnyFolder(filePath: string, folderSet: Set<string>): boolean {
   return false;
 }
 
+function resolveMostSpecificSource(itemPath: string, sortedSourcesDesc: string[]): string {
+  for (const src of sortedSourcesDesc) {
+    if (itemPath === src || itemPath.startsWith(src + path.sep) || itemPath.startsWith(`${src}/`) || itemPath.startsWith(`${src}\\`)) {
+      return src;
+    }
+  }
+  return sortedSourcesDesc[sortedSourcesDesc.length - 1] ?? '';
+}
+
 export async function runDuplicateScan(
   options: DedupScanOptions,
   taskId = `dedup-${Date.now()}`,
@@ -152,6 +161,9 @@ export async function runDuplicateScan(
   const toleranceMs = options.mtimeToleranceMs ?? 2000;
   const includeHidden = options.includeHidden ?? false;
   const uniqueSources = Array.from(new Set(options.sourcePaths.map((p) => path.resolve(p))));
+  const sortedSourcesDesc = [...uniqueSources].sort((a, b) => b.length - a.length);
+  const crossSourceOnly = Boolean(options.crossSourceOnly && uniqueSources.length >= 2);
+  const matchParentStructure = Boolean(options.matchParentStructure);
 
   const allFiles: ScannedFileRecord[] = [];
   const allFolders: ScannedFolderRecord[] = [];
@@ -340,9 +352,13 @@ export async function runDuplicateScan(
             name: f.name,
             size: f.totalSize,
             mtimeMs: f.mtimeMs,
-            sourceRoot: f.sourceRoot
+            sourceRoot: resolveMostSpecificSource(f.path, sortedSourcesDesc)
           };
         });
+
+        if (crossSourceOnly && new Set(items.map((i) => i.sourceRoot)).size < 2) {
+          continue;
+        }
 
         groups.push({
           id: `folder-${first.name}-${first.signature.slice(0, 10)}`,
@@ -362,7 +378,8 @@ export async function runDuplicateScan(
       const fileBuckets = new Map<string, ScannedFileRecord[]>();
       for (const file of allFiles) {
         if (isInsideAnyFolder(file.path, reportedDupFolderPaths)) continue;
-        const key = `${file.name}::${file.size}`;
+        const parentKey = matchParentStructure ? `::${path.basename(path.dirname(file.path))}` : '';
+        const key = `${file.name}::${file.size}${parentKey}`;
         const list = fileBuckets.get(key) ?? [];
         list.push(file);
         fileBuckets.set(key, list);
@@ -375,15 +392,20 @@ export async function runDuplicateScan(
         const clusters = clusterFilesByMtime(Array.from(byPath.values()), toleranceMs);
 
         for (const cluster of clusters) {
-          fileGroupCounter += 1;
-          const first = cluster[0];
           const items: DedupItem[] = cluster.map((f) => ({
             path: f.path,
             name: f.name,
             size: f.size,
             mtimeMs: f.mtimeMs,
-            sourceRoot: f.sourceRoot
+            sourceRoot: resolveMostSpecificSource(f.path, sortedSourcesDesc)
           }));
+
+          if (crossSourceOnly && new Set(items.map((i) => i.sourceRoot)).size < 2) {
+            continue;
+          }
+
+          fileGroupCounter += 1;
+          const first = cluster[0];
 
           groups.push({
             id: `file-${fileGroupCounter}-${first.name}`,

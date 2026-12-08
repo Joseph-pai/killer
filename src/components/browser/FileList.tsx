@@ -1,12 +1,13 @@
 import React from 'react';
 import { File as FileIcon, Folder, Image as ImageIcon, Music } from 'lucide-react';
-import type { FileNode } from '../../types/ipc';
-import { isAudioExtension } from '../../utils/mediaUtils';
+import type { FileNode, ThumbnailSize } from '../../types/ipc';
+import { buildMediaUrl, isAudioExtension, isImageExtension } from '../../utils/mediaUtils';
 import { formatBytes, formatDateTime } from '../../utils/sortAndFormat';
 
 interface FileListProps {
   entries: FileNode[];
   selectedPaths: Set<string>;
+  thumbnailSize: ThumbnailSize;
   onSelectEntry: (entry: FileNode, event: React.MouseEvent) => void;
   onOpenFolder: (folderPath: string) => void;
   onPlayAudio?: (entry: FileNode) => void;
@@ -14,9 +15,27 @@ interface FileListProps {
   error: string | null;
 }
 
-function renderEntryIcon(entry: FileNode) {
+const LIST_THUMB_CLASSES: Record<ThumbnailSize, { box: string; px: number }> = {
+  sm: { box: 'h-6 w-6', px: 96 },
+  md: { box: 'h-9 w-9', px: 128 },
+  lg: { box: 'h-12 w-12', px: 160 },
+  xl: { box: 'h-16 w-16', px: 200 }
+};
+
+function renderEntryIcon(entry: FileNode, thumbnailSize: ThumbnailSize) {
   if (entry.isDirectory) {
     return <Folder className="h-5 w-5 shrink-0 text-amber-400" />;
+  }
+  if (isImageExtension(entry.extension)) {
+    const cfg = LIST_THUMB_CLASSES[thumbnailSize];
+    return (
+      <img
+        src={buildMediaUrl(entry.path, cfg.px)}
+        alt=""
+        loading="lazy"
+        className={`${cfg.box} shrink-0 rounded border border-slate-700 bg-slate-900 object-cover`}
+      />
+    );
   }
   if (entry.typeLabel.startsWith('圖片')) {
     return <ImageIcon className="h-5 w-5 shrink-0 text-emerald-400" />;
@@ -30,6 +49,7 @@ function renderEntryIcon(entry: FileNode) {
 export const FileList: React.FC<FileListProps> = ({
   entries,
   selectedPaths,
+  thumbnailSize,
   onSelectEntry,
   onOpenFolder,
   onPlayAudio,
@@ -62,7 +82,7 @@ export const FileList: React.FC<FileListProps> = ({
 
   return (
     <div className="h-full overflow-y-auto">
-      <table className="w-full border-collapse text-left text-sm">
+      <table className="w-full table-fixed border-collapse text-left text-sm">
         <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 text-xs font-medium text-slate-400 backdrop-blur">
           <tr>
             <th className="px-4 py-2.5">名稱</th>
@@ -91,9 +111,11 @@ export const FileList: React.FC<FileListProps> = ({
                     : 'text-slate-300 hover:bg-slate-900/80'
                 }`}
               >
-                <td className="flex items-center gap-2.5 px-4 py-2.5">
-                  {renderEntryIcon(entry)}
-                  <span className="truncate font-medium">{entry.name}</span>
+                <td className="px-4 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {renderEntryIcon(entry, thumbnailSize)}
+                    <span className="truncate font-medium">{entry.name}</span>
+                  </div>
                 </td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs text-slate-400">
                   {entry.isDirectory ? '-' : formatBytes(entry.size)}
@@ -101,7 +123,7 @@ export const FileList: React.FC<FileListProps> = ({
                 <td className="px-3 py-2.5 font-mono text-xs text-slate-400">
                   {formatDateTime(entry.mtimeMs)}
                 </td>
-                <td className="px-3 py-2.5 text-xs text-slate-400">{entry.typeLabel}</td>
+                <td className="truncate px-3 py-2.5 text-xs text-slate-400">{entry.typeLabel}</td>
               </tr>
             );
           })}
