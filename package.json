@@ -2,7 +2,8 @@
   "name": "killer-file-manager",
   "version": "0.1.0",
   "description": "Cross-platform local and external storage file organizer & duplicate cleaner",
-  "main": "dist-electron/main/index.js",
+  "author": "Joseph-pai",
+  "main": "dist-electron/electron/main/index.js",
   "browserslist": [
     "defaults"
   ],

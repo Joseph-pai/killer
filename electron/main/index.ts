@@ -33,7 +33,7 @@ function createMainWindow(): void {
   if (devServerUrl) {
     void mainWindow.loadURL(devServerUrl);
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+    void mainWindow.loadFile(path.join(__dirname, '../../../dist/index.html'));
   }
 
   mainWindow.on('closed', () => {
