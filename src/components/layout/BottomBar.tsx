@@ -75,7 +75,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   };
 
   return (
-    <footer className="flex h-14 shrink-0 items-center justify-between gap-4 border-t border-slate-800 bg-slate-900/95 px-4">
+    <footer className="flex h-16 shrink-0 items-center justify-between gap-4 border-t border-slate-800 bg-slate-900/95 px-4">
       <audio
         ref={audioRef}
         onTimeUpdate={() => {
@@ -102,16 +102,16 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             title="上一首"
             className="rounded p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
           >
-            <SkipBack className="h-4 w-4" />
+            <SkipBack className="h-5 w-5" />
           </button>
           <button
             type="button"
             disabled={!currentTrack}
             onClick={togglePlay}
             title="播放 / 暫停"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-white transition hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-white transition hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500"
           >
-            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
           </button>
           <button
             type="button"
@@ -120,22 +120,22 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             title="下一首"
             className="rounded p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
           >
-            <SkipForward className="h-4 w-4" />
+            <SkipForward className="h-5 w-5" />
           </button>
         </div>
 
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Music className={`h-4 w-4 shrink-0 ${currentTrack ? 'text-violet-400' : 'text-slate-500'}`} />
+          <Music className={`h-5 w-5 shrink-0 ${currentTrack ? 'text-violet-400' : 'text-slate-500'}`} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
               <span
-                className="truncate text-xs text-slate-200"
+                className="truncate text-sm text-slate-200"
                 title={currentTrack ? currentTrack.path : undefined}
               >
                 {currentTrack ? `${currentTrack.name}` : '尚未載入音訊試聽曲目（雙擊音訊檔即可試聽）'}
               </span>
               {currentTrack && (
-                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                <span className="shrink-0 font-mono text-xs text-slate-400">
                   {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
                 </span>
               )}
@@ -149,7 +149,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
               value={currentTrack ? currentTime : 0}
               disabled={!currentTrack}
               onChange={handleSeek}
-              className="mt-0.5 h-1 w-full cursor-pointer accent-sky-500 disabled:cursor-default disabled:opacity-40"
+              className="mt-1 h-1.5 w-full cursor-pointer accent-sky-500 disabled:cursor-default disabled:opacity-40"
             />
           </div>
         </div>
@@ -161,7 +161,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             title={muted ? '取消靜音' : '靜音'}
             className="text-slate-400 hover:text-slate-200"
           >
-            {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
           </button>
           <input
             aria-label="音量調整"
@@ -174,27 +174,27 @@ export const BottomBar: React.FC<BottomBarProps> = ({
               setMuted(false);
               setVolume(Number(e.target.value));
             }}
-            className="h-1 w-16 cursor-pointer accent-sky-500"
+            className="h-1.5 w-20 cursor-pointer accent-sky-500"
           />
         </div>
       </div>
 
       {/* Right: Scan Progress & Selection Summary */}
-      <div className="flex shrink-0 items-center gap-4 border-l border-slate-800 pl-4 text-xs text-slate-400">
+      <div className="flex shrink-0 items-center gap-4 border-l border-slate-800 pl-4 text-sm text-slate-400">
         <div className="flex items-center gap-2">
-          <span className={isScanning ? 'text-sky-400' : 'text-slate-400'}>狀態：{scanProgressLabel}</span>
+          <span className={isScanning ? 'text-sky-400' : 'text-slate-300'}>狀態：{scanProgressLabel}</span>
           <button
             type="button"
             disabled={!isScanning}
             onClick={onCancelScan}
             title="取消掃描"
-            className="inline-flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
           >
-            <XCircle className="h-3 w-3" />
+            <XCircle className="h-4 w-4" />
             <span>取消</span>
           </button>
         </div>
-        <div className="text-slate-300">
+        <div className="text-slate-200">
           已選 <strong className="text-sky-400">{selectedCount}</strong> 項｜合計{' '}
           <strong className="text-emerald-400">{formatBytes(estimatedReclaimBytes)}</strong>
         </div>

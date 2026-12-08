@@ -1,14 +1,16 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import path from 'path';
-import type { DeleteMode } from '../../../src/types/ipc';
+import type { BatchActionType, DeleteMode } from '../../../src/types/ipc';
 import { AuditLogger } from '../services/auditLogger';
-import { createDirectory, deleteItems, moveItems } from '../services/fileOps';
+import { createDirectory, deleteItems, moveItems, restoreAuditEntry } from '../services/fileOps';
 
 export function registerFileOpsIpcHandlers(getMainWindow: () => BrowserWindow | null): void {
-  const auditLogger = new AuditLogger(path.join(app.getPath('userData'), 'audit-log.json'));
+  const userDataDir = app.getPath('userData');
+  const auditLogger = new AuditLogger(path.join(userDataDir, 'audit-log.json'));
+  const safeTrashDir = path.join(userDataDir, 'safe-trash');
 
   const emitProgress = (progress: {
-    action: 'create_dir' | 'move' | 'trash' | 'permanent_delete';
+    action: BatchActionType;
     completed: number;
     total: number;
     currentPath: string;
@@ -45,6 +47,7 @@ export function registerFileOpsIpcHandlers(getMainWindow: () => BrowserWindow | 
   ipcMain.handle('fs:deleteItems', async (_event, targetPaths: string[], mode: DeleteMode) => {
     return deleteItems(targetPaths, mode, {
       trashFn: (target) => shell.trashItem(target),
+      safeTrashDir,
       auditLogger,
       onProgress: emitProgress
     });
@@ -56,5 +59,9 @@ export function registerFileOpsIpcHandlers(getMainWindow: () => BrowserWindow | 
 
   ipcMain.handle('audit:clear', async () => {
     await auditLogger.clearLogs();
+  });
+
+  ipcMain.handle('audit:restore', async (_event, entryId: string) => {
+    return restoreAuditEntry(entryId, auditLogger);
   });
 }

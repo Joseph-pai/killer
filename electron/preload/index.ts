@@ -12,7 +12,8 @@ const electronAPI: ElectronAPI = {
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
   ping: () => ipcRenderer.invoke('app:ping'),
   listDrives: () => ipcRenderer.invoke('drives:list'),
-  readDirectory: (dirPath: string, taskId?: string) => ipcRenderer.invoke('fs:readDir', dirPath, taskId),
+  readDirectory: (dirPath: string, taskId?: string, showHidden?: boolean) =>
+    ipcRenderer.invoke('fs:readDir', dirPath, taskId, showHidden),
   cancelScan: (taskId: string) => ipcRenderer.invoke('fs:cancelScan', taskId),
   onScanProgress: (callback: (progress: ScanProgress) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: ScanProgress) => {
@@ -41,6 +42,7 @@ const electronAPI: ElectronAPI = {
   },
   listAuditLogs: () => ipcRenderer.invoke('audit:list'),
   clearAuditLogs: () => ipcRenderer.invoke('audit:clear'),
+  restoreAuditEntry: (entryId: string) => ipcRenderer.invoke('audit:restore', entryId),
   scanDuplicates: (options: DedupScanOptions, taskId?: string) =>
     ipcRenderer.invoke('dedup:scan', options, taskId),
   cancelDedupScan: (taskId: string) => ipcRenderer.invoke('dedup:cancel', taskId),

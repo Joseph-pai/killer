@@ -9,7 +9,8 @@ const BATCH_NOTIFY_SIZE = 50;
 export async function readDirectory(
   dirPath: string,
   taskId = `scan-${Date.now()}`,
-  onProgress?: (progress: ScanProgress) => void
+  onProgress?: (progress: ScanProgress) => void,
+  showHidden = false
 ): Promise<ReadDirResult> {
   const controller = new AbortController();
   activeScans.set(taskId, controller);
@@ -36,6 +37,10 @@ export async function readDirectory(
             totalCount: entries.length,
             cancelled: true
           };
+        }
+
+        if (!showHidden && dirent.name.startsWith('.')) {
+          continue;
         }
 
         const fullPath = path.join(dirPath, dirent.name);

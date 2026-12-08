@@ -1,23 +1,41 @@
 import React from 'react';
-import { FileText, Image as ImageIcon, Info, Music, Play, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  FileText,
+  FolderCheck,
+  Image as ImageIcon,
+  Info,
+  Music,
+  Play,
+  ShieldCheck,
+  Sparkles
+} from 'lucide-react';
 import type { AppMode, FileNode, SmartKeepStrategy } from '../../types/ipc';
 import { buildMediaUrl, isAudioExtension, isImageExtension } from '../../utils/mediaUtils';
 import { formatBytes, formatDateTime } from '../../utils/sortAndFormat';
 
 interface RightInspectorProps {
+  width: number;
   mode: AppMode;
   selectedEntries: FileNode[];
   dedupGroupCount?: number;
-  onApplySmartKeep?: (strategy: SmartKeepStrategy) => void;
+  dedupSources?: string[];
+  activeSmartKeepLabel?: string | null;
+  onApplySmartKeep?: (strategy: SmartKeepStrategy, preferredSource?: string) => void;
+  onInvertDedupChecks?: () => void;
   onClearDedupChecks?: () => void;
   onPlayAudio?: (entry: FileNode) => void;
 }
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
+  width,
   mode,
   selectedEntries,
   dedupGroupCount = 0,
+  dedupSources = [],
+  activeSmartKeepLabel = null,
   onApplySmartKeep,
+  onInvertDedupChecks,
   onClearDedupChecks,
   onPlayAudio
 }) => {
@@ -26,27 +44,37 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const primaryIsImage = Boolean(primary && !primary.isDirectory && isImageExtension(primary.extension));
   const primaryIsAudio = Boolean(primary && !primary.isDirectory && isAudioExtension(primary.extension));
 
+  const ruleBtnClass = (label: string) =>
+    `w-full rounded-md border px-3 py-2 text-left text-xs font-medium transition disabled:opacity-40 ${
+      activeSmartKeepLabel === label
+        ? 'border-sky-500 bg-sky-600/20 text-sky-200'
+        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-500'
+    }`;
+
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900/60">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+    <aside
+      style={{ width: `${width}px` }}
+      className="flex shrink-0 flex-col border-l border-slate-800 bg-slate-900/60"
+    >
+      <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-3">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
           預覽與操作面板
         </span>
-        <Info className="h-3.5 w-3.5 text-slate-500" />
+        <Info className="h-4 w-4 text-slate-400" />
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
         {mode !== 'dedup' && primaryIsImage && primary && (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
-            <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-200">
-              <ImageIcon className="h-4 w-4 text-emerald-400" />
+          <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
+            <div className="mb-2 flex items-center gap-2 font-medium text-slate-200">
+              <ImageIcon className="h-5 w-5 text-emerald-400" />
               <span>圖片預覽</span>
             </div>
-            <div className="flex max-h-56 items-center justify-center overflow-hidden rounded-md bg-black/60">
+            <div className="flex max-h-60 items-center justify-center overflow-hidden rounded-md bg-black/60">
               <img
                 src={buildMediaUrl(primary.path)}
                 alt={primary.name}
-                className="max-h-56 w-auto object-contain"
+                className="max-h-60 w-auto object-contain"
               />
             </div>
           </div>
@@ -54,43 +82,43 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
         {mode !== 'dedup' && primaryIsAudio && primary && onPlayAudio && (
           <div className="rounded-lg border border-violet-900/60 bg-violet-950/30 p-3">
-            <div className="mb-2 flex items-center gap-1.5 font-medium text-violet-200">
-              <Music className="h-4 w-4 text-violet-400" />
+            <div className="mb-2 flex items-center gap-2 font-medium text-violet-200">
+              <Music className="h-5 w-5 text-violet-400" />
               <span>音訊檔案試聽</span>
             </div>
             <button
               type="button"
               onClick={() => onPlayAudio(primary)}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 font-medium text-white transition hover:bg-violet-500"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-violet-500"
             >
-              <Play className="h-3.5 w-3.5" />
+              <Play className="h-4 w-4" />
               <span>載入並播放此曲目</span>
             </button>
           </div>
         )}
 
         {mode !== 'dedup' && (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-            <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-200">
-              <FileText className="h-4 w-4 text-sky-400" />
+          <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
+            <div className="mb-2 flex items-center gap-2 font-medium text-slate-200">
+              <FileText className="h-5 w-5 text-sky-400" />
               <span>項目詳細資訊 (Metadata)</span>
             </div>
 
             {selectedEntries.length === 0 && (
-              <p className="text-[11px] leading-relaxed text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500">
                 選取檔案或資料夾後，將顯示完整路徑、檔案大小、建立／修改時間與檔案類型。
               </p>
             )}
 
             {primary && (
-              <dl className="space-y-2 text-[11px]">
+              <dl className="space-y-2 text-xs">
                 <div>
                   <dt className="text-slate-500">名稱</dt>
                   <dd className="mt-0.5 break-all font-medium text-slate-200">{primary.name}</dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">完整路徑</dt>
-                  <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">{primary.path}</dd>
+                  <dd className="mt-0.5 break-all font-mono text-xs text-slate-300">{primary.path}</dd>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -116,7 +144,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
 
             {selectedEntries.length > 1 && (
-              <div className="space-y-1 text-[11px] text-slate-300">
+              <div className="space-y-1 text-xs text-slate-300">
                 <div>
                   已選取 <strong>{selectedEntries.length}</strong> 個項目
                 </div>
@@ -127,20 +155,45 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         )}
 
         {mode === 'dedup' && (
-          <div className="space-y-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3">
-            <div className="flex items-center gap-1.5 font-medium text-amber-300">
-              <Sparkles className="h-4 w-4" />
+          <div className="space-y-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3.5">
+            <div className="flex items-center gap-2 font-medium text-amber-300">
+              <Sparkles className="h-5 w-5" />
               <span>智慧保留一份規則</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-slate-400">
-              自動為每個重複群組保留 1 份原始檔案或資料夾，並勾選其餘複本以供清理。
+            <p className="text-xs leading-relaxed text-slate-400">
+              自動為每組保留 1 份，並勾選其餘複本。若兩份修改時間完全相同，建議改選「優先保留來源目錄」或「反轉勾選」。
             </p>
+
+            {dedupSources.length > 1 && (
+              <div className="space-y-1.5 border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-sky-300">
+                  <FolderCheck className="h-4 w-4" />
+                  <span>優先保留指定來源目錄</span>
+                </div>
+                {dedupSources.map((src) => {
+                  const label = `keep_source:${src}`;
+                  return (
+                    <button
+                      key={src}
+                      type="button"
+                      disabled={dedupGroupCount === 0}
+                      onClick={() => onApplySmartKeep?.('keep_by_source', src)}
+                      className={ruleBtnClass(label)}
+                      title={src}
+                    >
+                      <span className="block truncate">保留位於：{src}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <button
                 type="button"
                 disabled={dedupGroupCount === 0}
                 onClick={() => onApplySmartKeep?.('keep_oldest')}
-                className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-500 disabled:opacity-40"
+                className={ruleBtnClass('keep_oldest')}
               >
                 保留最舊修改時間（勾選較新複本）
               </button>
@@ -148,7 +201,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 type="button"
                 disabled={dedupGroupCount === 0}
                 onClick={() => onApplySmartKeep?.('keep_newest')}
-                className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-500 disabled:opacity-40"
+                className={ruleBtnClass('keep_newest')}
               >
                 保留最新修改時間（勾選較舊複本）
               </button>
@@ -156,15 +209,32 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 type="button"
                 disabled={dedupGroupCount === 0}
                 onClick={() => onApplySmartKeep?.('keep_shortest_path')}
-                className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-500 disabled:opacity-40"
+                className={ruleBtnClass('keep_shortest_path')}
               >
                 保留路徑最短（較淺層目錄）
               </button>
               <button
                 type="button"
                 disabled={dedupGroupCount === 0}
+                onClick={() => onApplySmartKeep?.('keep_longest_path')}
+                className={ruleBtnClass('keep_longest_path')}
+              >
+                保留路徑最長（較深層目錄）
+              </button>
+              <button
+                type="button"
+                disabled={dedupGroupCount === 0}
+                onClick={() => onInvertDedupChecks?.()}
+                className="flex w-full items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-left text-xs font-medium text-amber-300 hover:border-amber-500 disabled:opacity-40"
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+                <span>反轉目前勾選（交換保留與刪除）</span>
+              </button>
+              <button
+                type="button"
+                disabled={dedupGroupCount === 0}
                 onClick={() => onClearDedupChecks?.()}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-left text-[11px] text-slate-400 hover:text-slate-200 disabled:opacity-40"
+                className="w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-left text-xs text-slate-400 hover:text-slate-200 disabled:opacity-40"
               >
                 清除所有勾選
               </button>
@@ -172,14 +242,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
         )}
 
-        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-          <div className="mb-1.5 flex items-center gap-1.5 font-medium text-slate-200">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
+          <div className="mb-2 flex items-center gap-2 font-medium text-slate-200">
+            <ShieldCheck className="h-5 w-5 text-emerald-400" />
             <span>安全操作防護</span>
           </div>
-          <ul className="space-y-1 text-[11px] text-slate-400">
+          <ul className="space-y-1 text-xs text-slate-400">
+            <li>• 支援「安全回收區」一鍵原地復原</li>
             <li>• 刪除預設移至系統垃圾桶／資源回收筒</li>
-            <li>• 外接硬碟不支援垃圾桶時將二次確認</li>
             <li>• 重複群組「至少保留一份」防呆鎖定</li>
             <li>• 系統關鍵目錄自動防呆鎖定</li>
           </ul>

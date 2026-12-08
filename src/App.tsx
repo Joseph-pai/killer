@@ -13,6 +13,7 @@ import type {
   AuditEntry,
   BatchOpProgress,
   BatchOpResult,
+  DedupFileCategory,
   DedupGroup,
   DedupProgress,
   DeleteMode,
@@ -26,7 +27,8 @@ import type {
 import {
   applySmartKeepStrategy,
   calculateCheckedBytes,
-  findFullyCheckedGroups
+  findFullyCheckedGroups,
+  invertCheckedPaths
 } from './utils/dedupHelpers';
 import { getNextTrackIndex, isAudioExtension } from './utils/mediaUtils';
 import { validateOperationTargets } from './utils/pathGuard';
@@ -45,6 +47,17 @@ function getParentPath(targetPath: string): string | null {
   return parent;
 }
 
+function readSavedWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    const num = raw ? Number(raw) : fallback;
+    if (Number.isFinite(num) && num >= min && num <= max) return num;
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
 export function App() {
   const [mode, setMode] = useState<AppMode>('browser');
   const [drives, setDrives] = useState<DriveInfo[]>([]);
@@ -54,10 +67,20 @@ export function App() {
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
   const [thumbnailSize, setThumbnailSize] = useState<ThumbnailSize>('md');
+  const [showHidden, setShowHidden] = useState<boolean>(false);
   const [loadingDir, setLoadingDir] = useState<boolean>(false);
   const [dirError, setDirError] = useState<string | null>(null);
   const [scanLabel, setScanLabel] = useState<string>('待命中');
   const activeTaskIdRef = useRef<string | null>(null);
+
+  // Resizable 3-column widths
+  const [leftWidth, setLeftWidth] = useState<number>(() =>
+    readSavedWidth('killer:leftWidth', 300, 220, 520)
+  );
+  const [rightWidth, setRightWidth] = useState<number>(() =>
+    readSavedWidth('killer:rightWidth', 330, 240, 560)
+  );
+  const draggingSideRef = useRef<'left' | 'right' | null>(null);
 
   // Task 3: Audit & Modals
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
@@ -80,16 +103,58 @@ export function App() {
   const [dedupSources, setDedupSources] = useState<string[]>([]);
   const [dedupIncludeFiles, setDedupIncludeFiles] = useState(true);
   const [dedupIncludeFolders, setDedupIncludeFolders] = useState(true);
+  const [dedupFileCategories, setDedupFileCategories] = useState<DedupFileCategory[]>([
+    'documents',
+    'images',
+    'audio',
+    'video'
+  ]);
+  const [dedupCustomExtensionsText, setDedupCustomExtensionsText] = useState<string>('');
   const [dedupScanning, setDedupScanning] = useState(false);
   const [dedupProgress, setDedupProgress] = useState<DedupProgress | null>(null);
   const [dedupGroups, setDedupGroups] = useState<DedupGroup[]>([]);
   const [dedupTotalReclaimBytes, setDedupTotalReclaimBytes] = useState(0);
   const [dedupCheckedPaths, setDedupCheckedPaths] = useState<Set<string>>(new Set());
+  const [activeSmartKeepLabel, setActiveSmartKeepLabel] = useState<string | null>(null);
   const activeDedupTaskRef = useRef<string | null>(null);
 
   // Task 5: Audio Playlist State
   const [audioPlaylist, setAudioPlaylist] = useState<FileNode[]>([]);
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(-1);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (draggingSideRef.current === 'left') {
+        const next = Math.min(Math.max(e.clientX, 220), 520);
+        setLeftWidth(next);
+        try {
+          localStorage.setItem('killer:leftWidth', String(next));
+        } catch {
+          // ignore
+        }
+      } else if (draggingSideRef.current === 'right') {
+        const next = Math.min(Math.max(window.innerWidth - e.clientX, 240), 560);
+        setRightWidth(next);
+        try {
+          localStorage.setItem('killer:rightWidth', String(next));
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const handleMouseUp = () => {
+      draggingSideRef.current = null;
+      document.body.style.cursor = '';
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, []);
 
   const sortedEntries = useMemo(() => {
     return sortFileNodes(rawEntries, sortField, sortOrder, true);
@@ -99,7 +164,7 @@ export function App() {
   const { selectedIds, handleSelect, clearSelection, selectAll } = useMultiSelect(orderedIds);
 
   const loadDirectory = useCallback(
-    async (dirPath: string) => {
+    async (dirPath: string, hiddenOverride?: boolean) => {
       if (!dirPath || !window.electronAPI?.readDirectory) return;
 
       if (activeTaskIdRef.current && window.electronAPI.cancelScan) {
@@ -115,7 +180,11 @@ export function App() {
       setScanLabel('掃描中...');
 
       try {
-        const res = await window.electronAPI.readDirectory(dirPath, taskId);
+        const res = await window.electronAPI.readDirectory(
+          dirPath,
+          taskId,
+          hiddenOverride ?? showHidden
+        );
         if (activeTaskIdRef.current !== taskId) return;
 
         if (res.error) {
@@ -141,7 +210,7 @@ export function App() {
         }
       }
     },
-    [clearSelection]
+    [clearSelection, showHidden]
   );
 
   const refreshDrives = useCallback(async () => {
@@ -205,6 +274,14 @@ export function App() {
     }
   };
 
+  const handleToggleShowHidden = () => {
+    const next = !showHidden;
+    setShowHidden(next);
+    if (currentPath) {
+      void loadDirectory(currentPath, next);
+    }
+  };
+
   const handleCancelScan = () => {
     if (dedupScanning && activeDedupTaskRef.current && window.electronAPI?.cancelDedupScan) {
       void window.electronAPI.cancelDedupScan(activeDedupTaskRef.current);
@@ -231,6 +308,20 @@ export function App() {
     });
   };
 
+  const handleToggleDedupFileCategory = (cat: DedupFileCategory) => {
+    setDedupFileCategories((prev) => {
+      if (cat === 'all_non_system') {
+        return prev.includes('all_non_system') ? ['documents'] : ['all_non_system'];
+      }
+      const withoutAll = prev.filter((c) => c !== 'all_non_system');
+      if (withoutAll.includes(cat)) {
+        const next = withoutAll.filter((c) => c !== cat);
+        return next.length > 0 ? next : ['documents'];
+      }
+      return [...withoutAll, cat];
+    });
+  };
+
   // Dedup handlers
   const handlePickDedupFolder = async () => {
     if (!window.electronAPI?.selectDestinationDir) return;
@@ -248,8 +339,14 @@ export function App() {
     setDedupProgress(null);
     setDedupGroups([]);
     setDedupCheckedPaths(new Set());
+    setActiveSmartKeepLabel(null);
     setDedupTotalReclaimBytes(0);
     setScanLabel('比對掃描中...');
+
+    const customExtensions = dedupCustomExtensionsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     try {
       const res = await window.electronAPI.scanDuplicates(
@@ -257,7 +354,10 @@ export function App() {
           sourcePaths: dedupSources,
           includeFiles: dedupIncludeFiles,
           includeFolders: dedupIncludeFolders,
-          mtimeToleranceMs: 2000
+          mtimeToleranceMs: 2000,
+          fileCategories: dedupFileCategories,
+          customExtensions,
+          includeHidden: showHidden
         },
         taskId
       );
@@ -265,9 +365,7 @@ export function App() {
       setDedupGroups(res.groups);
       setDedupTotalReclaimBytes(res.totalReclaimableBytes);
       setScanLabel(
-        res.cancelled
-          ? '比對已取消'
-          : `比對完成（發現 ${res.groups.length} 組重複）`
+        res.cancelled ? '比對已取消' : `比對完成（發現 ${res.groups.length} 組重複）`
       );
     } finally {
       if (activeDedupTaskRef.current === taskId) {
@@ -275,7 +373,14 @@ export function App() {
         activeDedupTaskRef.current = null;
       }
     }
-  }, [dedupSources, dedupIncludeFiles, dedupIncludeFolders]);
+  }, [
+    dedupSources,
+    dedupIncludeFiles,
+    dedupIncludeFolders,
+    dedupFileCategories,
+    dedupCustomExtensionsText,
+    showHidden
+  ]);
 
   const dedupCheckedBytes = useMemo(
     () => calculateCheckedBytes(dedupGroups, dedupCheckedPaths),
@@ -288,6 +393,7 @@ export function App() {
   }, [dedupGroups, dedupCheckedPaths]);
 
   const handleToggleDedupItem = (itemPath: string) => {
+    setActiveSmartKeepLabel(null);
     setDedupCheckedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(itemPath)) next.delete(itemPath);
@@ -296,8 +402,15 @@ export function App() {
     });
   };
 
-  const handleApplySmartKeep = (strategy: SmartKeepStrategy) => {
-    setDedupCheckedPaths(applySmartKeepStrategy(dedupGroups, strategy));
+  const handleApplySmartKeep = (strategy: SmartKeepStrategy, preferredSource?: string) => {
+    const label = preferredSource ? `keep_source:${preferredSource}` : strategy;
+    setActiveSmartKeepLabel(label);
+    setDedupCheckedPaths(applySmartKeepStrategy(dedupGroups, strategy, preferredSource));
+  };
+
+  const handleInvertDedupChecks = () => {
+    setActiveSmartKeepLabel(null);
+    setDedupCheckedPaths((prev) => invertCheckedPaths(dedupGroups, prev));
   };
 
   const handlePlayAudio = (entry: FileNode) => {
@@ -333,13 +446,14 @@ export function App() {
   const handleRequestDelete = (
     overridePaths?: string[],
     overrideBytes?: number,
-    fullWipeoutGroupCount = 0
+    fullWipeoutGroupCount = 0,
+    deleteMode: DeleteMode = 'trash'
   ) => {
     const paths = overridePaths ?? selectedEntries.map((e) => e.path);
     if (paths.length === 0) return;
     setPendingAction({
       actionType: 'delete',
-      deleteMode: 'trash',
+      deleteMode,
       targetPaths: paths,
       totalBytes: overrideBytes ?? selectedBytes,
       fullWipeoutGroupCount
@@ -356,9 +470,11 @@ export function App() {
         action:
           actionSnapshot.actionType === 'move'
             ? 'move'
-            : actionSnapshot.deleteMode === 'permanent'
-              ? 'permanent_delete'
-              : 'trash',
+            : actionSnapshot.deleteMode === 'app_trash'
+              ? 'app_trash'
+              : actionSnapshot.deleteMode === 'permanent'
+                ? 'permanent_delete'
+                : 'trash',
         completed: 0,
         total: actionSnapshot.targetPaths.length,
         currentPath: actionSnapshot.targetPaths[0] ?? ''
@@ -415,6 +531,19 @@ export function App() {
     }
   };
 
+  const handleRestoreAuditEntry = async (entryId: string) => {
+    if (!window.electronAPI?.restoreAuditEntry) return;
+    const res = await window.electronAPI.restoreAuditEntry(entryId);
+    if (!res.ok) {
+      window.alert(`無法還原：${res.error ?? '未知錯誤'}`);
+      return;
+    }
+    await refreshAuditLogs();
+    if (currentPath) {
+      await loadDirectory(currentPath);
+    }
+  };
+
   const pendingValidation = useMemo(() => {
     if (!pendingAction) return { allowed: true, blocked: [], hasExternalPaths: false };
     return validateOperationTargets(pendingAction.targetPaths, drives);
@@ -442,16 +571,20 @@ export function App() {
         onToggleSortOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
         thumbnailSize={thumbnailSize}
         onChangeThumbnailSize={setThumbnailSize}
+        showHidden={showHidden}
+        onToggleShowHidden={handleToggleShowHidden}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <LeftSidebar
+          width={leftWidth}
           mode={mode}
           drives={drives}
           currentPath={currentPath}
           onSelectPath={(p) => void loadDirectory(p)}
           sortField={sortField}
           sortOrder={sortOrder}
+          showHidden={showHidden}
           dedupSources={dedupSources}
           onAddDedupSource={(p) => setDedupSources((prev) => (prev.includes(p) ? prev : [...prev, p]))}
           onRemoveDedupSource={(p) => setDedupSources((prev) => prev.filter((item) => item !== p))}
@@ -460,10 +593,26 @@ export function App() {
           dedupIncludeFolders={dedupIncludeFolders}
           onToggleDedupIncludeFiles={() => setDedupIncludeFiles((v) => !v)}
           onToggleDedupIncludeFolders={() => setDedupIncludeFolders((v) => !v)}
+          dedupFileCategories={dedupFileCategories}
+          onToggleDedupFileCategory={handleToggleDedupFileCategory}
+          dedupCustomExtensionsText={dedupCustomExtensionsText}
+          onChangeDedupCustomExtensionsText={setDedupCustomExtensionsText}
           dedupScanning={dedupScanning}
           onStartDedupScan={() => void handleStartDedupScan()}
           onCancelDedupScan={handleCancelScan}
         />
+
+        {/* Left column resizer */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          onMouseDown={() => {
+            draggingSideRef.current = 'left';
+            document.body.style.cursor = 'col-resize';
+          }}
+          className="w-1.5 shrink-0 cursor-col-resize bg-slate-900 transition hover:bg-sky-500/60"
+        />
+
         <MainWorkspace
           mode={mode}
           currentPath={currentPath}
@@ -471,6 +620,7 @@ export function App() {
           selectedPaths={selectedIds}
           onSelectEntry={handleSelectEntry}
           onSelectAll={selectAll}
+          onClearSelection={clearSelection}
           onOpenFolder={(p) => void loadDirectory(p)}
           onNavigateUp={() => {
             if (parentPath) void loadDirectory(parentPath);
@@ -478,7 +628,8 @@ export function App() {
           canNavigateUp={Boolean(parentPath)}
           onRequestNewFolder={() => setShowNewFolderModal(true)}
           onRequestMove={() => void handleRequestMove()}
-          onRequestDelete={() => handleRequestDelete()}
+          onRequestSafeTrash={() => handleRequestDelete(undefined, undefined, 0, 'app_trash')}
+          onRequestDelete={() => handleRequestDelete(undefined, undefined, 0, 'trash')}
           loading={loadingDir}
           error={dirError}
           thumbnailSize={thumbnailSize}
@@ -488,25 +639,62 @@ export function App() {
           onClearAuditLogs={() => {
             void window.electronAPI?.clearAuditLogs().then(() => setAuditLogs([]));
           }}
+          onRestoreAuditEntry={(id) => void handleRestoreAuditEntry(id)}
           dedupGroups={dedupGroups}
           dedupCheckedPaths={dedupCheckedPaths}
           onToggleDedupItem={handleToggleDedupItem}
+          onClearDedupChecks={() => {
+            setActiveSmartKeepLabel(null);
+            setDedupCheckedPaths(new Set());
+          }}
           dedupScanning={dedupScanning}
           dedupProgress={dedupProgress}
           dedupTotalReclaimBytes={dedupTotalReclaimBytes}
           dedupCheckedBytes={dedupCheckedBytes}
           fullyCheckedGroupIds={fullyCheckedGroupIds}
           onMoveDedupChecked={() => void handleRequestMove(Array.from(dedupCheckedPaths), dedupCheckedBytes)}
-          onDeleteDedupChecked={() =>
-            handleRequestDelete(Array.from(dedupCheckedPaths), dedupCheckedBytes, fullyCheckedGroupIds.size)
+          onSafeTrashDedupChecked={() =>
+            handleRequestDelete(
+              Array.from(dedupCheckedPaths),
+              dedupCheckedBytes,
+              fullyCheckedGroupIds.size,
+              'app_trash'
+            )
+          }
+          onSystemTrashDedupChecked={() =>
+            handleRequestDelete(
+              Array.from(dedupCheckedPaths),
+              dedupCheckedBytes,
+              fullyCheckedGroupIds.size,
+              'trash'
+            )
           }
         />
+
+        {/* Right column resizer */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          onMouseDown={() => {
+            draggingSideRef.current = 'right';
+            document.body.style.cursor = 'col-resize';
+          }}
+          className="w-1.5 shrink-0 cursor-col-resize bg-slate-900 transition hover:bg-sky-500/60"
+        />
+
         <RightInspector
+          width={rightWidth}
           mode={mode}
           selectedEntries={selectedEntries}
           dedupGroupCount={dedupGroups.length}
+          dedupSources={dedupSources}
+          activeSmartKeepLabel={activeSmartKeepLabel}
           onApplySmartKeep={handleApplySmartKeep}
-          onClearDedupChecks={() => setDedupCheckedPaths(new Set())}
+          onInvertDedupChecks={handleInvertDedupChecks}
+          onClearDedupChecks={() => {
+            setActiveSmartKeepLabel(null);
+            setDedupCheckedPaths(new Set());
+          }}
           onPlayAudio={handlePlayAudio}
         />
       </div>

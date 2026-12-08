@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import type {
+  DedupFileCategory,
   DedupGroup,
   DedupItem,
   DedupProgress,
@@ -30,6 +31,79 @@ interface ScannedFolderRecord {
 
 const activeDedupScans = new Map<string, AbortController>();
 
+const SYSTEM_EXCLUDED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '__pycache__',
+  'library',
+  'appdata',
+  '$recycle.bin',
+  'system volume information',
+  '.trash',
+  '.trashes',
+  '.spotlight-v100',
+  '.fseventsd',
+  '.temporaryitems'
+]);
+
+const SYSTEM_JUNK_EXTENSIONS = new Set([
+  '.tmp',
+  '.temp',
+  '.cache',
+  '.lock',
+  '.pyc',
+  '.pyo',
+  '.o',
+  '.obj',
+  '.class',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.sys',
+  '.lnk'
+]);
+
+const CATEGORY_EXTENSIONS: Record<Exclude<DedupFileCategory, 'all_non_system' | 'custom'>, Set<string>> = {
+  documents: new Set([
+    '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+    '.txt', '.md', '.csv', '.rtf', '.pages', '.numbers', '.key', '.odt', '.ods'
+  ]),
+  images: new Set([
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic',
+    '.svg', '.raw', '.cr2', '.nef', '.arw', '.tiff', '.tif'
+  ]),
+  audio: new Set(['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.wma', '.aiff']),
+  video: new Set(['.mp4', '.mov', '.mkv', '.avi', '.webm', '.wmv', '.m4v', '.flv'])
+};
+
+export function matchesDedupFileFilter(
+  fileName: string,
+  categories?: DedupFileCategory[],
+  customExtensions?: string[]
+): boolean {
+  const ext = path.extname(fileName).toLowerCase();
+  const activeCats: DedupFileCategory[] =
+    categories && categories.length > 0 ? categories : ['all_non_system'];
+
+  if (activeCats.includes('all_non_system')) {
+    return !SYSTEM_JUNK_EXTENSIONS.has(ext);
+  }
+
+  for (const cat of activeCats) {
+    if (cat === 'custom') {
+      const normalized = (customExtensions ?? [])
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+        .map((e) => (e.startsWith('.') ? e : `.${e}`));
+      if (normalized.includes(ext)) return true;
+    } else if (cat !== 'all_non_system') {
+      if (CATEGORY_EXTENSIONS[cat].has(ext)) return true;
+    }
+  }
+
+  return false;
+}
+
 function quantizeMtime(mtimeMs: number, toleranceMs: number): number {
   if (toleranceMs <= 0) return Math.round(mtimeMs);
   return Math.round(mtimeMs / toleranceMs);
@@ -55,6 +129,18 @@ function clusterFilesByMtime(files: ScannedFileRecord[], toleranceMs: number): S
   return clusters;
 }
 
+function isInsideAnyFolder(filePath: string, folderSet: Set<string>): boolean {
+  if (folderSet.size === 0) return false;
+  let current = path.dirname(filePath);
+  while (true) {
+    if (folderSet.has(current)) return true;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return false;
+}
+
 export async function runDuplicateScan(
   options: DedupScanOptions,
   taskId = `dedup-${Date.now()}`,
@@ -64,6 +150,7 @@ export async function runDuplicateScan(
   activeDedupScans.set(taskId, controller);
 
   const toleranceMs = options.mtimeToleranceMs ?? 2000;
+  const includeHidden = options.includeHidden ?? false;
   const uniqueSources = Array.from(new Set(options.sourcePaths.map((p) => path.resolve(p))));
 
   const allFiles: ScannedFileRecord[] = [];
@@ -82,7 +169,7 @@ export async function runDuplicateScan(
     }
 
     scannedFolders += 1;
-    if (scannedFolders % 25 === 0) {
+    if (scannedFolders % 10 === 0) {
       onProgress?.({
         taskId,
         currentPath: dirPath,
@@ -107,8 +194,9 @@ export async function runDuplicateScan(
 
     for (const dirent of dirents) {
       if (controller.signal.aborted) break;
-      // Skip macOS metadata & system junk
-      if (dirent.name === '.DS_Store' || dirent.name === 'Thumbs.db') continue;
+      const nameLower = dirent.name.toLowerCase();
+      if (dirent.name === '.DS_Store' || nameLower === 'thumbs.db') continue;
+      if (!includeHidden && dirent.name.startsWith('.')) continue;
 
       const fullPath = path.join(dirPath, dirent.name);
       let stat;
@@ -121,44 +209,71 @@ export async function runDuplicateScan(
       if (stat.isSymbolicLink()) continue;
 
       if (stat.isDirectory()) {
+        if (SYSTEM_EXCLUDED_DIRS.has(nameLower)) continue;
         const sub = await walkDir(fullPath, dirPath, sourceRoot, false);
         totalSize += sub.totalSize;
         fileCount += sub.fileCount;
         if (sub.maxMtimeMs > maxMtimeMs) maxMtimeMs = sub.maxMtimeMs;
-        childSignatures.push(`D:${dirent.name}:${sub.signature}`);
+        if (options.includeFolders) {
+          childSignatures.push(`D:${dirent.name}:${sub.signature}`);
+        }
       } else if (stat.isFile()) {
         scannedFiles += 1;
+        if (scannedFiles % 200 === 0) {
+          onProgress?.({
+            taskId,
+            currentPath: fullPath,
+            scannedFiles,
+            scannedFolders,
+            done: false
+          });
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+
         totalSize += stat.size;
         fileCount += 1;
         if (stat.mtimeMs > maxMtimeMs) maxMtimeMs = stat.mtimeMs;
 
-        allFiles.push({
-          path: fullPath,
-          name: dirent.name,
-          size: stat.size,
-          mtimeMs: stat.mtimeMs,
-          sourceRoot
-        });
+        const matchesFilter = matchesDedupFileFilter(
+          dirent.name,
+          options.fileCategories,
+          options.customExtensions
+        );
 
-        const qTime = quantizeMtime(stat.mtimeMs, toleranceMs);
-        childSignatures.push(`F:${dirent.name}:${stat.size}:${qTime}`);
+        if (options.includeFiles && matchesFilter) {
+          allFiles.push({
+            path: fullPath,
+            name: dirent.name,
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+            sourceRoot
+          });
+        }
+
+        if (options.includeFolders) {
+          const qTime = quantizeMtime(stat.mtimeMs, toleranceMs);
+          childSignatures.push(`F:${dirent.name}:${stat.size}:${qTime}`);
+        }
       }
     }
 
-    childSignatures.sort();
-    const hash = createHash('sha256').update(childSignatures.join('|')).digest('hex');
+    let hash = '';
+    if (options.includeFolders) {
+      childSignatures.sort();
+      hash = createHash('sha256').update(childSignatures.join('|')).digest('hex');
 
-    if (!isRootSource && options.includeFolders && fileCount > 0) {
-      allFolders.push({
-        path: dirPath,
-        name: path.basename(dirPath),
-        totalSize,
-        fileCount,
-        mtimeMs: maxMtimeMs,
-        signature: hash,
-        sourceRoot,
-        parentPath
-      });
+      if (!isRootSource && fileCount > 0) {
+        allFolders.push({
+          path: dirPath,
+          name: path.basename(dirPath),
+          totalSize,
+          fileCount,
+          mtimeMs: maxMtimeMs,
+          signature: hash,
+          sourceRoot,
+          parentPath
+        });
+      }
     }
 
     return { signature: hash, totalSize, fileCount, maxMtimeMs };
@@ -189,6 +304,7 @@ export async function runDuplicateScan(
     }
 
     const groups: DedupGroup[] = [];
+    const reportedDupFolderPaths = new Set<string>();
 
     // 1. Group identical folders
     if (options.includeFolders) {
@@ -203,7 +319,6 @@ export async function runDuplicateScan(
       const dupFolderPaths = new Set<string>();
       const rawFolderGroups: ScannedFolderRecord[][] = [];
       for (const list of folderBuckets.values()) {
-        // Deduplicate identical paths if overlapping sources were given
         const byPath = new Map<string, ScannedFolderRecord>();
         for (const item of list) byPath.set(item.path, item);
         const uniqueList = Array.from(byPath.values());
@@ -214,18 +329,20 @@ export async function runDuplicateScan(
       }
 
       for (const list of rawFolderGroups) {
-        // Filter out child folders if ALL their parents are already duplicate folders
         const allParentsAreDup = list.every((item) => dupFolderPaths.has(item.parentPath));
         if (allParentsAreDup) continue;
 
         const first = list[0];
-        const items: DedupItem[] = list.map((f) => ({
-          path: f.path,
-          name: f.name,
-          size: f.totalSize,
-          mtimeMs: f.mtimeMs,
-          sourceRoot: f.sourceRoot
-        }));
+        const items: DedupItem[] = list.map((f) => {
+          reportedDupFolderPaths.add(f.path);
+          return {
+            path: f.path,
+            name: f.name,
+            size: f.totalSize,
+            mtimeMs: f.mtimeMs,
+            sourceRoot: f.sourceRoot
+          };
+        });
 
         groups.push({
           id: `folder-${first.name}-${first.signature.slice(0, 10)}`,
@@ -240,10 +357,11 @@ export async function runDuplicateScan(
       }
     }
 
-    // 2. Group duplicate files (name + size + mtimeMs within tolerance)
+    // 2. Group duplicate files (excluding files already inside reported duplicate folders!)
     if (options.includeFiles) {
       const fileBuckets = new Map<string, ScannedFileRecord[]>();
       for (const file of allFiles) {
+        if (isInsideAnyFolder(file.path, reportedDupFolderPaths)) continue;
         const key = `${file.name}::${file.size}`;
         const list = fileBuckets.get(key) ?? [];
         list.push(file);
@@ -280,7 +398,6 @@ export async function runDuplicateScan(
       }
     }
 
-    // Sort groups by reclaimableBytes descending
     groups.sort((a, b) => b.reclaimableBytes - a.reclaimableBytes);
     const totalReclaimableBytes = groups.reduce((sum, g) => sum + g.reclaimableBytes, 0);
 

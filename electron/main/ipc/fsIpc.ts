@@ -7,14 +7,19 @@ export function registerFsIpcHandlers(getMainWindow: () => BrowserWindow | null)
     return listDrives();
   });
 
-  ipcMain.handle('fs:readDir', async (_event, dirPath: string, taskId?: string) => {
+  ipcMain.handle('fs:readDir', async (_event, dirPath: string, taskId?: string, showHidden = false) => {
     const resolvedTaskId = taskId || `scan-${Date.now()}`;
-    return readDirectory(dirPath, resolvedTaskId, (progress) => {
-      const win = getMainWindow();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('scan:progress', progress);
-      }
-    });
+    return readDirectory(
+      dirPath,
+      resolvedTaskId,
+      (progress) => {
+        const win = getMainWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('scan:progress', progress);
+        }
+      },
+      showHidden
+    );
   });
 
   ipcMain.handle('fs:cancelScan', (_event, taskId: string) => {

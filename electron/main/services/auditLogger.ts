@@ -36,4 +36,13 @@ export class AuditLogger {
       // Ignore if file doesn't exist yet
     }
   }
+
+  async markRestored(entryId: string): Promise<void> {
+    const existing = await this.readLogs();
+    const updated = existing.map((entry) =>
+      entry.id === entryId ? { ...entry, restored: true } : entry
+    );
+    await fs.mkdir(path.dirname(this.logFilePath), { recursive: true });
+    await fs.writeFile(this.logFilePath, JSON.stringify(updated, null, 2), 'utf-8');
+  }
 }

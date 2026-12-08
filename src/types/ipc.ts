@@ -45,9 +45,9 @@ export interface ReadDirResult {
   error?: string;
 }
 
-export type DeleteMode = 'trash' | 'permanent';
+export type DeleteMode = 'trash' | 'app_trash' | 'permanent';
 
-export type BatchActionType = 'create_dir' | 'move' | 'trash' | 'permanent_delete';
+export type BatchActionType = 'create_dir' | 'move' | 'trash' | 'app_trash' | 'permanent_delete' | 'restore';
 
 export interface BatchItemResult {
   path: string;
@@ -82,11 +82,19 @@ export interface AuditEntry {
   size: number;
   success: boolean;
   error?: string;
+  restored?: boolean;
 }
 
 export type DedupTargetType = 'file' | 'folder';
 
-export type SmartKeepStrategy = 'keep_oldest' | 'keep_newest' | 'keep_shortest_path';
+export type DedupFileCategory = 'all_non_system' | 'documents' | 'images' | 'audio' | 'video' | 'custom';
+
+export type SmartKeepStrategy =
+  | 'keep_oldest'
+  | 'keep_newest'
+  | 'keep_shortest_path'
+  | 'keep_longest_path'
+  | 'keep_by_source';
 
 export interface DedupItem {
   path: string;
@@ -112,6 +120,9 @@ export interface DedupScanOptions {
   includeFiles: boolean;
   includeFolders: boolean;
   mtimeToleranceMs?: number;
+  fileCategories?: DedupFileCategory[];
+  customExtensions?: string[];
+  includeHidden?: boolean;
 }
 
 export interface DedupProgress {
@@ -142,7 +153,7 @@ export interface ElectronAPI {
   getAppInfo: () => Promise<AppInfo>;
   ping: () => Promise<string>;
   listDrives: () => Promise<DriveInfo[]>;
-  readDirectory: (dirPath: string, taskId?: string) => Promise<ReadDirResult>;
+  readDirectory: (dirPath: string, taskId?: string, showHidden?: boolean) => Promise<ReadDirResult>;
   cancelScan: (taskId: string) => Promise<boolean>;
   onScanProgress: (callback: (progress: ScanProgress) => void) => () => void;
   createDirectory: (parentPath: string, folderName: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
@@ -152,6 +163,7 @@ export interface ElectronAPI {
   onBatchProgress: (callback: (progress: BatchOpProgress) => void) => () => void;
   listAuditLogs: () => Promise<AuditEntry[]>;
   clearAuditLogs: () => Promise<void>;
+  restoreAuditEntry: (entryId: string) => Promise<{ ok: boolean; error?: string }>;
   scanDuplicates: (options: DedupScanOptions, taskId?: string) => Promise<DedupScanResult>;
   cancelDedupScan: (taskId: string) => Promise<boolean>;
   onDedupProgress: (callback: (progress: DedupProgress) => void) => () => void;
